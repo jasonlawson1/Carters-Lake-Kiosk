@@ -305,6 +305,9 @@ namespace Capstone_UI
                         }
                         SaveGamesList();
                     }
+
+                    if (_gamesList != null)
+                        AssignMissingIds(_gamesList);
                 }
                 catch
                 {
@@ -312,58 +315,36 @@ namespace Capstone_UI
                 }
             }
 
-            if (_gamesList == null) // If the list is still null after attempting to load from disk, initialize it with default games
+            if (_gamesList == null) // If there is no saved list yet, start empty so only games added through Ranger Tools are shown
             {
-                _gamesList = new List<Game> // Initialize the list of games with default values
-                {
-                    new Game
-                    {
-                        Id = 1,
-                        Title = "I Spy Water Safety",
-                        ImagePath = "/Images/I Spy Water Safety Menu.png",
-                        ImageList = new List<string> { "/Images/I Spy Water Safety Menu.png", "/Images/I Spy Water Safety Character Select.png", "/Images/I Spy Water Safety Gameplay.png" },
-                        Category = "Water Safety",
-                        Description = "Water Safety Game (Will display later)",
-                        ExecutablePath = @"Games\Ashley KSU Games\I Spy Water Safety\Team 1\waterfinalbuild\waterfinalbuild\Capstone1.0.exe",
-                        IsActive = true
-                    },
-                    new Game
-                    {
-                        Id = 2,
-                        Title = "Water Resource Game",
-                        ImagePath = "/Images/Water Management Menu.png",
-                        ImageList = new List<string> { "/Images/Water Management Menu.png", "/Images/Water Management Gameplay.png", "/Images/Water Management Gameplay 2.png", "/Images/Water Management Gameplay 3.png" },
-                        Category = "Water Resource",
-                        Description = "Water Resource Game (Will display later).",
-                        ExecutablePath = @"Games\Ashley KSU Games\Water Resource Game\New Build\Builds\Windows\x64\Water Management - A Flowing Puzzle.exe",
-                        IsActive = true
-                    },
-                    new Game
-                    {
-                        Id = 3,
-                        Title = "Carters Lake Boating Safety",
-                        ImagePath = "/Images/A Boating Game Menu.png",
-                        ImageList = new List<string> { "/Images/A Boating Game Menu.png", "/Images/A Boating Game Character Select.png", "/Images/A Boating Game Gameplay.png", "/Images/A Boating Game GamePlay 2.png", "/Images/A Boating Game Quiz.png" },
-                        Category = "Boat Safety",
-                        Description = "Carters Lake Boating Safety game teaches players about safe boating practices on Carters Lake.",
-                        ExecutablePath = @"Games\Ashley KSU Games\Carters Lake Boating Safety game folder Hard Copie\Windows\A Boating Game.exe",
-                        IsActive = true
-                    },
-                    new Game
-                    {
-                        Id = 4,
-                        Title = "Drawing The Night Sky",
-                        ImagePath = "/Images/Drawing The Night Sky Menu.png",
-                        ImageList = new List<string> { "/Images/Drawing The Night Sky Menu.png", "/Images/Drawing The Night Sky Gameplay 1.png", "/Images/Drawing The Night Sky Gameplay 2.png", "/Images/Drawing The Night Sky gameplay 3.png" },
-                        Category = "Astrology",
-                        Description = "Drawing The Night Sky game helps players learn about constellations and celestial objects.",
-                        ExecutablePath = @"Games\Ashley KSU Games\DrawingTheNightSky\DrawingTheNightSky.exe",
-                        IsActive = true
-                    }
-                };
+                _gamesList = new List<Game>();
 
                 SaveGamesList();
             }
+        }
+
+        // Games added before Ids existed were saved with Id 0, so they all shared one leaderboard.
+        // Give any game with a missing or repeated Id its own Id from the database.
+        private static void AssignMissingIds(List<Game> games)
+        {
+            var seenIds = new HashSet<int>();
+            var needsId = new List<Game>();
+
+            foreach (var g in games)
+            {
+                if (g.Id > 0 && seenIds.Add(g.Id))
+                    App.Db.EnsureGame(g.Id, g.Title); // Register kept Ids first so the database won't hand them out again
+                else
+                    needsId.Add(g);
+            }
+
+            if (needsId.Count == 0)
+                return;
+
+            foreach (var g in needsId)
+                g.Id = App.Db.InsertGame(g.Title);
+
+            SaveGamesList();
         }
 
         public static void SaveGamesList() // Method to save the list of installed games to disk

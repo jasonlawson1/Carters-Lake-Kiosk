@@ -221,7 +221,6 @@ namespace Capstone_UI
 
                     Game newGame = new Game // Create a new Game object with the provided metadata and paths
                     {
-                        Id = GameSelection.GamesList.Count == 0 ? 1 : GameSelection.GamesList.Max(g => g.Id) + 1, // Next free Id so each game gets its own leaderboard
                         Title = customTitle.Trim(),
                         ExecutablePath = finalStoredPath,
                         Category = customCategory.Trim(),
