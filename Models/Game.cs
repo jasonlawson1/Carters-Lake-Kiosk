@@ -65,7 +65,8 @@ namespace Capstone_UI.Models
             set { _imageList = value; OnPropertyChanged(nameof(ImageList)); }
         }
 
-        private bool _isActive = true;
+        private bool _isActive = false;
+        [JsonIgnore]   // not saved to installedGames.json; filled from the database (games.is_enabled) on load
         public bool IsActive
         {
             get => _isActive;
@@ -73,8 +74,9 @@ namespace Capstone_UI.Models
         }
 
         public bool HasScoreboard { get; set; }
-
+        
         private string _gameStatus = "Healthy";
+        [JsonIgnore]   // calculated from game_errors on load, not saved to JSON
         public string GameStatus
         {
             get => _gameStatus;
@@ -82,6 +84,7 @@ namespace Capstone_UI.Models
         }
 
         private string _lastReportDate = "--";
+        [JsonIgnore]   // calculated from game_errors on load, not saved to JSON
         public string LastReportDate
         {
             get => _lastReportDate;
