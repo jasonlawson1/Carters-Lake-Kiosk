@@ -4,14 +4,16 @@ using System.Windows.Media;
 using Microsoft.Data.Sqlite;
 using System.Collections.Generic;
 using Capstone_UI.Models;
+using System.Globalization;
 
 namespace Capstone_UI.Services;
 
+public record GameErrorSummary(int RecentErrors, DateTime LastErrorUtc);
 public class DatabaseService
 {
 
     private readonly string _connectionString;
-
+    
     public DatabaseService(string? dbPath = null)
     {
         if (dbPath == null)
@@ -288,5 +290,33 @@ public class DatabaseService
         }
 
         return leaderboard;
+    }
+    
+    public Dictionary<int, GameErrorSummary> GetErrorSummary(DateTime sinceUtc)
+    {
+        using var conn = new SqliteConnection(_connectionString);
+        conn.Open();
+
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+                          SELECT game_id,
+                                 SUM(CASE WHEN occurred_at >= $since THEN 1 ELSE 0 END) AS recent_errors,
+                                 MAX(occurred_at) AS last_error
+                          FROM game_errors
+                          GROUP BY game_id;
+                          """;
+        cmd.Parameters.AddWithValue("$since", sinceUtc.ToString("O"));
+
+        var results = new Dictionary<int, GameErrorSummary>();
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+        {
+            int gameId = reader.GetInt32(0);
+            int recentErrors = reader.GetInt32(1);
+            DateTime lastError = DateTime.Parse(reader.GetString(2), null, DateTimeStyles.RoundtripKind);
+
+            results[gameId] = new GameErrorSummary(recentErrors, lastError);
+        }
+        return results;
     }
 }
