@@ -269,6 +269,7 @@ namespace Capstone_UI
                     var stopwatch = Stopwatch.StartNew();
                     await process.WaitForExitAsync();
                     stopwatch.Stop();
+                    var endedAt = DateTime.UtcNow;   // captured before the survey, so survey time isn't counted as play time
 
                     LoadingOverlay.Visibility = Visibility.Collapsed;
 
@@ -276,12 +277,13 @@ namespace Capstone_UI
                     owner?.Activate();
 
                     var prompt = new PlayerInfoWindow { Owner = owner };
-                    if (prompt.ShowDialog() != true)
-                        return;
+                    bool submitted = prompt.ShowDialog() == true;
 
-                    int userId = App.Db.InsertUser(prompt.Username, prompt.IsAdult);
+                    int sessionId = App.Db.CreateSession(launchedAt.UtcDateTime, submitted ? prompt.IsAdult : (bool?)null);
                     int? score = LiveScoreReader.TryReadScore(launchedAt);
-                    App.Db.InsertGameData(userId, selectedGame.Id, score, (int)stopwatch.Elapsed.TotalSeconds);
+                    App.Db.InsertGameData(sessionId, selectedGame.Id, PlayOutcome.Completed, score, launchedAt.UtcDateTime, endedAt);   // swap in your teammate's outcome detection
+                    if (submitted)
+                        App.Db.InsertVisitor(sessionId, prompt.Username);
 
                     LoadLeaderboard(selectedGame);
                 }
