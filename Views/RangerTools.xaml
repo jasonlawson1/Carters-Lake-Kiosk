@@ -1,4 +1,4 @@
-﻿<Page x:Class="Capstone_UI.RangerTools"
+<Page x:Class="Capstone_UI.RangerTools"
       xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
       xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
@@ -20,7 +20,7 @@
         <Style x:Key="RangerToolButtonStyle" TargetType="Button">
             <Setter Property="Foreground" Value="White"/>
             <Setter Property="Background" Value="{StaticResource ForestGreen}"/>
-            <Setter Property="FontSize" Value="26"/>
+            <Setter Property="FontSize" Value="23"/>
             <Setter Property="FontWeight" Value="Bold"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
@@ -31,7 +31,7 @@
                                 CornerRadius="18" 
                                 BorderBrush="{StaticResource AccentGold}" 
                                 BorderThickness="2"
-                                Padding="15">
+                                Padding="8,5">
                             <Border.Effect>
                                 <DropShadowEffect BlurRadius="15" ShadowDepth="5" Direction="270" Color="Black" Opacity="0.3"/>
                             </Border.Effect>
@@ -149,13 +149,61 @@
             <Grid>
                 <!-- 1. MAIN MENU BUTTONS (Centered Stack) -->
                 <StackPanel x:Name="PanelMenuButtons" VerticalAlignment="Center" HorizontalAlignment="Center" Visibility="Visible">
-                    <TextBlock Text="RANGER ADMINISTRATION TOOLS" FontSize="24" FontWeight="Black" Foreground="{StaticResource ForestGreen}" HorizontalAlignment="Center" Margin="0,0,0,20"/>
+                    <TextBlock Text="RANGER ADMINISTRATION TOOLS"
+                               FontSize="24"
+                               FontWeight="Black"
+                               Foreground="{StaticResource ForestGreen}"
+                               HorizontalAlignment="Center"
+                               Margin="0,0,0,14"/>
 
-                    <Button Content="➕ Add Game" Style="{StaticResource RangerToolButtonStyle}" Width="640" Height="74" Margin="0,0,0,12" Click="AddGameButton_Click"/>
-                    <Button Content="📝 Manage Game List" Style="{StaticResource RangerToolButtonStyle}" Width="640" Height="74" Margin="0,0,0,12" Click="ManageGameListButton_Click"/>
-                    <Button Content="🗑️ Remove Game" Style="{StaticResource RangerToolButtonStyle}" Width="640" Height="74" Margin="0,0,0,12" Click="RemoveGameButton_Click"/>
-                    <Button Content="🏆 Edit Leaderboard" Style="{StaticResource RangerToolButtonStyle}" Width="640" Height="74" Margin="0,0,0,12" Click="EditLeaderboardButton_Click"/>
-                    <Button Content="📊 Analytics and Tools" Style="{StaticResource RangerToolButtonStyle}" Width="640" Height="74" Click="AnalyticsButton_Click"/>
+                    <Button Content="➕ Add Game"
+                            Style="{StaticResource RangerToolButtonStyle}"
+                            Width="640"
+                            Height="60"
+                            Margin="0,0,0,8"
+                            Click="AddGameButton_Click"/>
+
+                    <Button Content="📝 Manage Game List"
+                            Style="{StaticResource RangerToolButtonStyle}"
+                            Width="640"
+                            Height="60"
+                            Margin="0,0,0,8"
+                            Click="ManageGameListButton_Click"/>
+
+                    <Button Content="🗑️ Remove Game"
+                            Style="{StaticResource RangerToolButtonStyle}"
+                            Width="640"
+                            Height="60"
+                            Margin="0,0,0,8"
+                            Click="RemoveGameButton_Click"/>
+
+                    <Button Content="🏆 Leaderboard Management"
+                            Style="{StaticResource RangerToolButtonStyle}"
+                            Width="640"
+                            Height="60"
+                            Margin="0,0,0,8"
+                            Click="EditLeaderboardButton_Click"/>
+
+                    <Button Content="📊 Analytics"
+                            Style="{StaticResource RangerToolButtonStyle}"
+                            Width="640"
+                            Height="60"
+                            Margin="0,0,0,8"
+                            Click="AnalyticsButton_Click"/>
+
+                    <Button Content="💾 System &amp; Data"
+                            Style="{StaticResource RangerToolButtonStyle}"
+                            Width="640"
+                            Height="60"
+                            Margin="0,0,0,8"
+                            Click="SystemDataButton_Click"/>
+
+                    <Button Content="🔒 Ranger Logout"
+                            Style="{StaticResource RangerToolButtonStyle}"
+                            Background="{StaticResource ExitRed}"
+                            Width="640"
+                            Height="60"
+                            Click="RangerLogoutButton_Click"/>
                 </StackPanel>
 
                 <!-- 2. GAME MANAGEMENT & EDIT PANEL -->

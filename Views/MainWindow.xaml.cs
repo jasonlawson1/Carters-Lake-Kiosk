@@ -1,4 +1,4 @@
-﻿using Capstone_UI.Models;
+using Capstone_UI.Models;
 using Capstone_UI.Services;
 using Microsoft.VisualBasic;
 using System;
@@ -19,46 +19,43 @@ namespace Capstone_UI
     {
         public MainWindow()
         {
-            InitializeComponent(); //Must remain on top. Parses the XAML UI layout and creates visual control.
+            InitializeComponent();
         }
 
-
-        // The "play" button on the main page. When selected moves to GameSelection
         private void Play_Button_Click(object sender, RoutedEventArgs e)
         {
             MainFrame.Navigate(new GameSelection());
         }
 
-        // The UI adjustment for each page.
         private void MainFrame_Navigated(object sender, NavigationEventArgs e)
         {
-            // Checks that redBrush is using ExitRed color in MainWindow. If color is null, it changes the color to another shade of red
             SolidColorBrush redBrush = (TryFindResource("ExitRed") as SolidColorBrush)
                 ?? new SolidColorBrush((Color)ColorConverter.ConvertFromString("#A6192E"));
 
-            if (MainFrame.CanGoBack) // If user can go back to previous page, footer changes button to "Back" function with redBrush
+            if (e.Content is RangerTools)
+            {
+                // Ranger Tools should be exited through the explicit Ranger Logout action.
+                FooterActionButton.Visibility = Visibility.Collapsed;
+                RangerButton.Visibility = Visibility.Collapsed;
+                return;
+            }
+
+            FooterActionButton.Visibility = Visibility.Visible;
+
+            if (MainFrame.CanGoBack)
             {
                 FooterActionButton.Content = "⬅️ Back";
                 FooterActionButton.Background = redBrush;
             }
-            else // If user cannot go back, footer shows "Exit Kiosk" function with redBrush
+            else
             {
                 FooterActionButton.Content = "🛑 Exit Kiosk";
                 FooterActionButton.Background = redBrush;
             }
 
-            if (e.Content is RangerTools) //If user is in RangerTools page, hide the RangerButton. Otherwise, show it.
-            {
-                RangerButton.Visibility = Visibility.Collapsed;
-            }
-            else
-            {
-                RangerButton.Visibility = Visibility.Visible;
-            }
+            RangerButton.Visibility = Visibility.Visible;
         }
 
-
-        // Footer button function. If user can go back, it goes back to previous page. If not, it exits the application.
         private void FooterActionButton_Click(object sender, RoutedEventArgs e)
         {
             if (MainFrame.CanGoBack)
@@ -71,13 +68,11 @@ namespace Capstone_UI
             }
         }
 
-        // Main menu button function. Navigates back to the main menu.
         private void MainMenu_Button_Click(object sender, RoutedEventArgs e)
         {
             MainFrame.Navigate(new MainWindow());
         }
 
-        // Exit button function. Opens the keyboard, Requests password to exit, and closes the keyboard
         private void menuExitButton(object sender, RoutedEventArgs e)
         {
             try
@@ -91,7 +86,6 @@ namespace Capstone_UI
             }
         }
 
-        // Exit button function. Opens the keyboard, Requests password to exit, and closes the keyboard
         private void logoExit(object sender, RoutedEventArgs e)
         {
             try
@@ -105,7 +99,6 @@ namespace Capstone_UI
             }
         }
 
-        // When Ranger Tools is selected, opens keyboard, requests password, and closes keyboard. If password is correct, navigates to the ranger tools. If password is incorrect, closes window and returns to main menu.
         private void Ranger_Button_Click(object sender, RoutedEventArgs e)
         {
             bool isAuthenticated = false;
@@ -130,8 +123,11 @@ namespace Capstone_UI
 
         private void TestErrorButton_Click(object sender, RoutedEventArgs e)
         {
-            MessageBox.Show("This is a test error message to verify error dialog behavior.", "Kiosk Error Test", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(
+                "This is a test error message to verify error dialog behavior.",
+                "Kiosk Error Test",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
         }
-
     }
 }
