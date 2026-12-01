@@ -10,6 +10,12 @@ public sealed class DatabaseServiceTests : IDisposable
     private readonly string _dbPath;
     private readonly DatabaseService _db;
 
+    // Fixed times so results are the same on every run
+    private static readonly DateTime Start = new(2026, 11, 1, 12, 0, 0, DateTimeKind.Utc);
+
+    // What GetLeaderboard shows for a play with no name (match GetLeaderboard's COALESCE text)
+    private const string AnonymousName = "Anonymous";
+
     // Runs before EACH test: every test gets a brand-new, empty database file
     public DatabaseServiceTests()
     {
@@ -24,7 +30,9 @@ public sealed class DatabaseServiceTests : IDisposable
         File.Delete(_dbPath);
     }
 
-    // Helper: runs a query that returns one value.
+    // ---------- Helpers ----------
+
+    // Runs a query that returns one value.
     // Only used with SQL written in this file, never user input.
     private object? QueryScalar(string sql)
     {
@@ -37,25 +45,81 @@ public sealed class DatabaseServiceTests : IDisposable
 
     private long CountRows(string table) => (long)QueryScalar($"SELECT COUNT(*) FROM {table}")!;
 
-    // ---------- InsertUser ----------
+    // A SQL NULL comes back as DBNull.Value, not C# null
+    private static bool IsSqlNull(object? value) => value is null or DBNull;
+
+    // Saves one play the way the kiosk does: a session, the play, and a visitor row only if a name was given
+    private int SavePlay(int gameId, string? name, int? score = null,
+                         string outcome = PlayOutcome.Completed, int seconds = 10, bool? isAdult = true)
+    {
+        int sessionId = _db.CreateSession(Start, name is null ? null : isAdult);
+        _db.InsertGameData(sessionId, gameId, outcome, score, Start, Start.AddSeconds(seconds));
+        if (name is not null)
+            _db.InsertVisitor(sessionId, name);
+        return sessionId;
+    }
+
+    // ---------- CreateSession ----------
 
     [TestMethod]
-    public void InsertUser_ReturnsIncreasingIds()
+    public void CreateSession_ReturnsIncreasingIds()
     {
-        int first = _db.InsertUser("Alice", true);
-        int second = _db.InsertUser("Bob", false);
+        int first = _db.CreateSession(Start, true);
+        int second = _db.CreateSession(Start, false);
 
         Assert.AreEqual(1, first);
         Assert.AreEqual(2, second);
     }
 
     [TestMethod]
-    public void InsertUser_SavesNameAndAdultFlag()
+    public void CreateSession_SavesAdultFlag()
     {
-        int id = _db.InsertUser("Alice", true);
+        int id = _db.CreateSession(Start, true);
 
-        Assert.AreEqual("Alice", (string?)QueryScalar($"SELECT username FROM users WHERE id = {id}"));
-        Assert.AreEqual(1L, (long)QueryScalar($"SELECT is_adult FROM users WHERE id = {id}")!);
+        Assert.AreEqual(1L, (long)QueryScalar($"SELECT is_adult FROM sessions WHERE id = {id}")!);
+    }
+
+    [TestMethod]
+    public void CreateSession_SkippedSurvey_SavesNullAdultFlag()
+    {
+        int id = _db.CreateSession(Start, null);
+
+        Assert.IsTrue(IsSqlNull(QueryScalar($"SELECT is_adult FROM sessions WHERE id = {id}")));
+    }
+
+    // ---------- InsertVisitor ----------
+
+    [TestMethod]
+    public void InsertVisitor_SavesNameLinkedToSession()
+    {
+        int sessionId = _db.CreateSession(Start, true);
+
+        _db.InsertVisitor(sessionId, "Alice");
+
+        Assert.AreEqual("Alice", (string?)QueryScalar($"SELECT name FROM visitors WHERE session_id = {sessionId}"));
+    }
+
+    [TestMethod]
+    public void InsertVisitor_SecondVisitorForSameSession_Throws()
+    {
+        int sessionId = _db.CreateSession(Start, true);
+        _db.InsertVisitor(sessionId, "Alice");
+
+        Assert.ThrowsExactly<SqliteException>(() => _db.InsertVisitor(sessionId, "Bob"));
+    }
+
+    [TestMethod]
+    public void InsertVisitor_NameLongerThan15Characters_Throws()
+    {
+        int sessionId = _db.CreateSession(Start, true);
+
+        Assert.ThrowsExactly<SqliteException>(() => _db.InsertVisitor(sessionId, "ABCDEFGHIJKLMNOP"));
+    }
+
+    [TestMethod]
+    public void InsertVisitor_WithUnknownSession_Throws()
+    {
+        Assert.ThrowsExactly<SqliteException>(() => _db.InsertVisitor(9999, "Alice"));
     }
 
     // ---------- InsertGameData ----------
@@ -64,38 +128,106 @@ public sealed class DatabaseServiceTests : IDisposable
     public void InsertGameData_SavesOneRow()
     {
         _db.EnsureGame(1, "Test Game");
-        int userId = _db.InsertUser("Alice", true);
 
-        _db.InsertGameData(userId, 1, 0, 42);
+        SavePlay(1, "Alice");
 
         Assert.AreEqual(1L, CountRows("game_data"));
     }
 
     [TestMethod]
-    public void InsertGameData_SavesTimePlayed()
+    public void InsertGameData_CalculatesTimePlayedFromStartAndEnd()
     {
         _db.EnsureGame(1, "Test Game");
-        int userId = _db.InsertUser("Alice", true);
 
-        _db.InsertGameData(userId, 1, 0, 42);
+        SavePlay(1, "Alice", seconds: 42);
 
         Assert.AreEqual(42L, (long)QueryScalar("SELECT time_played FROM game_data")!);
     }
 
     [TestMethod]
-    public void InsertGameData_WithUnknownUser_Throws()
+    public void InsertGameData_SavesOutcome()
     {
         _db.EnsureGame(1, "Test Game");
 
-        Assert.ThrowsExactly<SqliteException>(() => _db.InsertGameData(9999, 1, 0, 42));
+        SavePlay(1, "Alice", outcome: PlayOutcome.EarlyExit);
+
+        Assert.AreEqual(PlayOutcome.EarlyExit, (string?)QueryScalar("SELECT outcome FROM game_data"));
+    }
+
+    [TestMethod]
+    public void InsertGameData_InvalidOutcome_Throws()
+    {
+        _db.EnsureGame(1, "Test Game");
+        int sessionId = _db.CreateSession(Start, true);
+
+        Assert.ThrowsExactly<SqliteException>(() =>
+            _db.InsertGameData(sessionId, 1, "crashed", null, Start, Start.AddSeconds(10)));
+    }
+
+    [TestMethod]
+    public void InsertGameData_NoScore_SavesNull()
+    {
+        _db.EnsureGame(1, "Test Game");
+
+        SavePlay(1, "Alice", score: null);
+
+        Assert.IsTrue(IsSqlNull(QueryScalar("SELECT score FROM game_data")));
+    }
+
+    [TestMethod]
+    public void InsertGameData_WithUnknownSession_Throws()
+    {
+        _db.EnsureGame(1, "Test Game");
+
+        Assert.ThrowsExactly<SqliteException>(() =>
+            _db.InsertGameData(9999, 1, PlayOutcome.Completed, null, Start, Start.AddSeconds(10)));
     }
 
     [TestMethod]
     public void InsertGameData_WithUnknownGame_Throws()
     {
-        int userId = _db.InsertUser("Alice", true);
+        int sessionId = _db.CreateSession(Start, true);
 
-        Assert.ThrowsExactly<SqliteException>(() => _db.InsertGameData(userId, 9999, 0, 42));
+        Assert.ThrowsExactly<SqliteException>(() =>
+            _db.InsertGameData(sessionId, 9999, PlayOutcome.Completed, null, Start, Start.AddSeconds(10)));
+    }
+
+    [TestMethod]
+    public void SkippedSurvey_StillSavesPlay_WithoutVisitor()
+    {
+        _db.EnsureGame(1, "Test Game");
+
+        SavePlay(1, name: null);
+
+        Assert.AreEqual(1L, CountRows("game_data"));
+        Assert.AreEqual(0L, CountRows("visitors"));
+    }
+
+    // ---------- Retention: personal data vs. anonymous history ----------
+
+    [TestMethod]
+    public void DeletingVisitors_KeepsSessionsAndGameData()
+    {
+        _db.EnsureGame(1, "Test Game");
+        SavePlay(1, "Alice");
+        SavePlay(1, "Bob");
+
+        QueryScalar("DELETE FROM visitors"); // what the 2-month cleanup will do
+
+        Assert.AreEqual(0L, CountRows("visitors"));
+        Assert.AreEqual(2L, CountRows("sessions"));
+        Assert.AreEqual(2L, CountRows("game_data"));
+    }
+
+    [TestMethod]
+    public void DeletingVisitors_KeepsAdultFlagOnSession()
+    {
+        _db.EnsureGame(1, "Test Game");
+        int sessionId = SavePlay(1, "Alice", isAdult: true);
+
+        QueryScalar("DELETE FROM visitors");
+
+        Assert.AreEqual(1L, (long)QueryScalar($"SELECT is_adult FROM sessions WHERE id = {sessionId}")!);
     }
 
     // ---------- EnsureGame ----------
@@ -115,6 +247,25 @@ public sealed class DatabaseServiceTests : IDisposable
         _db.EnsureGame(1, "Test Game");
 
         Assert.AreEqual("Test Game", (string?)QueryScalar("SELECT name FROM games WHERE id = 1"));
+    }
+
+    [TestMethod]
+    public void EnsureGame_NewGameIsEnabled()
+    {
+        _db.EnsureGame(1, "Test Game");
+
+        Assert.IsTrue(_db.GetEnabledGameIds().Contains(1));
+    }
+
+    [TestMethod]
+    public void EnsureGame_DoesNotReEnableADisabledGame()
+    {
+        _db.EnsureGame(1, "Test Game");
+        _db.SetGameEnabled(1, false);
+
+        _db.EnsureGame(1, "Test Game"); // runs again on the next page load
+
+        Assert.IsFalse(_db.GetEnabledGameIds().Contains(1));
     }
 
     // ---------- InsertGame ----------
@@ -140,23 +291,127 @@ public sealed class DatabaseServiceTests : IDisposable
         Assert.AreEqual("Added Game", (string?)QueryScalar($"SELECT name FROM games WHERE id = {id}"));
     }
 
+    [TestMethod]
+    public void InsertGame_NewGameIsDisabled()
+    {
+        int id = _db.InsertGame("Added Game");
+
+        Assert.IsFalse(_db.GetEnabledGameIds().Contains(id));
+    }
+
+    [TestMethod]
+    public void InsertGame_SavesCategory()
+    {
+        int id = _db.InsertGame("Added Game", "Water Safety");
+
+        Assert.AreEqual("Water Safety", (string?)QueryScalar($"SELECT educational_category FROM games WHERE id = {id}"));
+    }
+
+    // ---------- Enable / disable ----------
+
+    [TestMethod]
+    public void SetGameEnabled_TurnsGameOnAndOff()
+    {
+        int id = _db.InsertGame("Added Game");
+
+        _db.SetGameEnabled(id, true);
+        Assert.IsTrue(_db.GetEnabledGameIds().Contains(id));
+
+        _db.SetGameEnabled(id, false);
+        Assert.IsFalse(_db.GetEnabledGameIds().Contains(id));
+    }
+
+    [TestMethod]
+    public void GetEnabledGameIds_OnlyReturnsEnabledGames()
+    {
+        _db.EnsureGame(1, "Enabled Game");
+        int disabledId = _db.InsertGame("Disabled Game");
+
+        var ids = _db.GetEnabledGameIds();
+
+        Assert.AreEqual(1, ids.Count);
+        Assert.IsTrue(ids.Contains(1));
+        Assert.IsFalse(ids.Contains(disabledId));
+    }
+
+    // ---------- Error tracking ----------
+
+    [TestMethod]
+    public void LogGameError_SavesRow()
+    {
+        _db.EnsureGame(1, "Test Game");
+
+        _db.LogGameError(1, GameErrorType.Crash, "Exit code 1");
+
+        Assert.AreEqual(1L, CountRows("game_errors"));
+        Assert.AreEqual(GameErrorType.Crash, (string?)QueryScalar("SELECT error_type FROM game_errors"));
+    }
+
+    [TestMethod]
+    public void LogGameError_WithUnknownGame_Throws()
+    {
+        Assert.ThrowsExactly<SqliteException>(() => _db.LogGameError(9999, GameErrorType.Crash, null));
+    }
+
+    [TestMethod]
+    public void GetErrorSummary_CountsOnlyRecentErrors()
+    {
+        _db.EnsureGame(1, "Test Game");
+        // One old error (outside the window) plus two new ones
+        QueryScalar("INSERT INTO game_errors (game_id, error_type, occurred_at) VALUES (1, 'CRASH', '2020-01-01T00:00:00.0000000Z')");
+        _db.LogGameError(1, GameErrorType.Crash, null);
+        _db.LogGameError(1, GameErrorType.QuickExit, null);
+
+        var summary = _db.GetErrorSummary(DateTime.UtcNow.AddDays(-7));
+
+        Assert.AreEqual(2, summary[1].RecentErrors);
+    }
+
+    [TestMethod]
+    public void GetErrorSummary_LastErrorIsTheMostRecent()
+    {
+        _db.EnsureGame(1, "Test Game");
+        QueryScalar("INSERT INTO game_errors (game_id, error_type, occurred_at) VALUES (1, 'CRASH', '2020-01-01T00:00:00.0000000Z')");
+        _db.LogGameError(1, GameErrorType.Crash, null);
+
+        var summary = _db.GetErrorSummary(DateTime.UtcNow.AddDays(-7));
+
+        Assert.IsTrue(summary[1].LastErrorUtc > DateTime.UtcNow.AddMinutes(-5));
+    }
+
+    [TestMethod]
+    public void GetErrorSummary_GameWithNoErrors_IsNotIncluded()
+    {
+        _db.EnsureGame(1, "Has Errors");
+        _db.EnsureGame(2, "No Errors");
+        _db.LogGameError(1, GameErrorType.Crash, null);
+
+        var summary = _db.GetErrorSummary(DateTime.UtcNow.AddDays(-7));
+
+        Assert.IsTrue(summary.ContainsKey(1));
+        Assert.IsFalse(summary.ContainsKey(2));
+    }
+
     // ---------- Old placeholder scores ----------
 
     [TestMethod]
     public void Startup_ClearsOldPlaceholderZeroScores_Once()
     {
         _db.EnsureGame(1, "Test Game");
-        int userId = _db.InsertUser("Alice", true);
+        int sessionId = _db.CreateSession(Start, true);
 
         // Simulate a database from before scores existed: placeholder 0 and user_version not set yet
-        QueryScalar($"INSERT INTO game_data (user_id, game_id, score, time_played, played_at) VALUES ({userId}, 1, 0, 10, 'x')");
+        QueryScalar($"""
+            INSERT INTO game_data (session_id, game_id, outcome, score, started_at, ended_at, time_played)
+            VALUES ({sessionId}, 1, 'completed', 0, 'x', 'x', 10)
+            """);
         QueryScalar("PRAGMA user_version = 0");
 
         new DatabaseService(_dbPath); // App starts: placeholder 0 becomes "no score"
         Assert.IsNull(_db.GetLeaderboard(1)[0].Score);
 
-        _db.InsertGameData(userId, 1, 0, 10); // A real score of 0 saved after the cleanup
-        new DatabaseService(_dbPath); // Next startup must not clear it
+        SavePlay(1, "Alice", score: 0); // A real score of 0 saved after the cleanup
+        new DatabaseService(_dbPath);   // Next startup must not clear it
 
         Assert.AreEqual(1L, (long)QueryScalar("SELECT COUNT(*) FROM game_data WHERE score = 0")!);
     }
@@ -176,8 +431,8 @@ public sealed class DatabaseServiceTests : IDisposable
     {
         _db.EnsureGame(1, "Game 1");
         _db.EnsureGame(2, "Game 2");
-        _db.InsertGameData(_db.InsertUser("Alice", true), 1, 0, 10);
-        _db.InsertGameData(_db.InsertUser("Bob", false), 2, 0, 10);
+        SavePlay(1, "Alice");
+        SavePlay(2, "Bob");
 
         var leaderboard = _db.GetLeaderboard(1);
 
@@ -190,7 +445,7 @@ public sealed class DatabaseServiceTests : IDisposable
     {
         _db.EnsureGame(1, "Test Game");
         for (int i = 0; i < 7; i++)
-            _db.InsertGameData(_db.InsertUser($"Player {i}", true), 1, 0, 10);
+            SavePlay(1, $"Player {i}", score: 0);
 
         var leaderboard = _db.GetLeaderboard(1, 5);
 
@@ -203,8 +458,8 @@ public sealed class DatabaseServiceTests : IDisposable
     public void GetLeaderboard_HighestScoreFirst()
     {
         _db.EnsureGame(1, "Test Game");
-        _db.InsertGameData(_db.InsertUser("Low", true), 1, 10, 10);
-        _db.InsertGameData(_db.InsertUser("High", true), 1, 90, 10);
+        SavePlay(1, "Low", score: 10);
+        SavePlay(1, "High", score: 90);
 
         Assert.AreEqual("High", _db.GetLeaderboard(1)[0].Username);
     }
@@ -213,7 +468,7 @@ public sealed class DatabaseServiceTests : IDisposable
     public void GetLeaderboard_NoScore_DisplaysAffirmation()
     {
         _db.EnsureGame(1, "Test Game");
-        _db.InsertGameData(_db.InsertUser("Alice", true), 1, null, 10);
+        SavePlay(1, "Alice", score: null);
 
         CollectionAssert.Contains(LeaderboardEntry.Affirmations, _db.GetLeaderboard(1)[0].DisplayScore);
     }
@@ -222,7 +477,7 @@ public sealed class DatabaseServiceTests : IDisposable
     public void GetLeaderboard_NoScore_SamePlayerGetsSameAffirmationEachTime()
     {
         _db.EnsureGame(1, "Test Game");
-        _db.InsertGameData(_db.InsertUser("Alice", true), 1, null, 10);
+        SavePlay(1, "Alice", score: null);
 
         Assert.AreEqual(_db.GetLeaderboard(1)[0].DisplayScore, _db.GetLeaderboard(1)[0].DisplayScore);
     }
@@ -231,7 +486,7 @@ public sealed class DatabaseServiceTests : IDisposable
     public void GetLeaderboard_NoScoreOnScoreboardGame_DisplaysDidNotFinish()
     {
         _db.EnsureGame(1, "Test Game");
-        _db.InsertGameData(_db.InsertUser("Alice", true), 1, null, 10);
+        SavePlay(1, "Alice", score: null);
 
         var entry = _db.GetLeaderboard(1)[0];
         entry.GameHasScoreboard = true;
@@ -243,7 +498,7 @@ public sealed class DatabaseServiceTests : IDisposable
     public void GetLeaderboard_WithScore_DisplaysScore()
     {
         _db.EnsureGame(1, "Test Game");
-        _db.InsertGameData(_db.InsertUser("Alice", true), 1, 1500, 10);
+        SavePlay(1, "Alice", score: 1500);
 
         Assert.AreEqual(1500.ToString("N0"), _db.GetLeaderboard(1)[0].DisplayScore);
     }
@@ -252,9 +507,31 @@ public sealed class DatabaseServiceTests : IDisposable
     public void GetLeaderboard_PlaysWithoutScore_SortAfterScoredPlays()
     {
         _db.EnsureGame(1, "Test Game");
-        _db.InsertGameData(_db.InsertUser("Scored", true), 1, 5, 10);
-        _db.InsertGameData(_db.InsertUser("NoScore", true), 1, null, 10);
+        SavePlay(1, "Scored", score: 5);
+        SavePlay(1, "NoScore", score: null);
 
         Assert.AreEqual("Scored", _db.GetLeaderboard(1)[0].Username);
+    }
+
+    [TestMethod]
+    public void GetLeaderboard_SkippedSurvey_ShowsAnonymous()
+    {
+        _db.EnsureGame(1, "Test Game");
+        SavePlay(1, name: null, score: 10);
+
+        Assert.AreEqual(AnonymousName, _db.GetLeaderboard(1)[0].Username);
+    }
+
+    [TestMethod]
+    public void GetLeaderboard_AfterNamesDeleted_KeepsPlaysAsAnonymous()
+    {
+        _db.EnsureGame(1, "Test Game");
+        SavePlay(1, "Alice", score: 10);
+
+        QueryScalar("DELETE FROM visitors"); // 2-month cleanup
+
+        var leaderboard = _db.GetLeaderboard(1);
+        Assert.AreEqual(1, leaderboard.Count);
+        Assert.AreEqual(AnonymousName, leaderboard[0].Username);
     }
 }
