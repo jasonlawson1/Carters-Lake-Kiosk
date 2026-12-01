@@ -1,4 +1,4 @@
-﻿using Capstone_UI.Models;
+using Capstone_UI.Models;
 using Capstone_UI.Services;
 using Microsoft.Win32;
 using System;
@@ -392,9 +392,30 @@ namespace Capstone_UI
 
 
 
-        private void EditLeaderboardButton_Click(object sender, RoutedEventArgs e)
+        private void EditLeaderboardButton_Click(
+            object sender,
+            RoutedEventArgs e)
         {
-            // TODO: Open leaderboard editor panel or page
+            NavigationService?.Navigate(
+                new LeaderboardManagementPage());
+        }
+
+        private void SystemDataButton_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            NavigationService?.Navigate(
+                new SystemDataPage());
+        }
+
+        private void RangerLogoutButton_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            if (NavigationService?.CanGoBack == true)
+            {
+                NavigationService.GoBack();
+            }
         }
 
 
