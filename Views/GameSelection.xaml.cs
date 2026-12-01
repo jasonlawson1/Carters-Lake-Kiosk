@@ -51,6 +51,35 @@ namespace Capstone_UI
         public static void RefreshActiveGamesList()
         {
             LoadGamesListFromDisk();
+            SyncGamesWithDatabase();
+        }
+
+        // Fills the values the database owns: enabled/disabled, error status, last error date.
+        // The JSON file only holds kiosk settings (title, images, exe path, description).
+        public static void SyncGamesWithDatabase()
+        {
+            // Make sure every game exists in the database first
+            foreach (var game in GamesList)
+                App.Db.EnsureGame(game.Id, game.Title);
+
+            var enabledIds = App.Db.GetEnabledGameIds();
+            var errors = App.Db.GetErrorSummary(DateTime.UtcNow.AddDays(-7)); // 3-incident window: confirm with your lead
+
+            foreach (var game in GamesList)
+            {
+                game.IsActive = enabledIds.Contains(game.Id);
+
+                if (errors.TryGetValue(game.Id, out var summary))
+                {
+                    game.GameStatus = summary.RecentErrors >= 3 ? "Warning" : "Healthy";
+                    game.LastReportDate = summary.LastErrorUtc.ToLocalTime().ToString("MMM d, yyyy h:mm tt");
+                }
+                else
+                {
+                    game.GameStatus = "Healthy"; // no errors ever recorded
+                    game.LastReportDate = "--";
+                }
+            }
         }
 
         private void GameSelection_Loaded(object sender, RoutedEventArgs e)
@@ -60,8 +89,7 @@ namespace Capstone_UI
                 LoadGamesListFromDisk();
             }
 
-            foreach (var game in GamesList)
-                App.Db.EnsureGame(game.Id, game.Title);
+            SyncGamesWithDatabase();
 
             var activeGames = GamesList.Where(g => g.IsActive).ToList();
 
@@ -241,6 +269,7 @@ namespace Capstone_UI
                     var stopwatch = Stopwatch.StartNew();
                     await process.WaitForExitAsync();
                     stopwatch.Stop();
+                    var endedAt = DateTime.UtcNow;   // captured before the survey, so survey time isn't counted as play time
 
                     LoadingOverlay.Visibility = Visibility.Collapsed;
 
@@ -248,12 +277,13 @@ namespace Capstone_UI
                     owner?.Activate();
 
                     var prompt = new PlayerInfoWindow { Owner = owner };
-                    if (prompt.ShowDialog() != true)
-                        return;
+                    bool submitted = prompt.ShowDialog() == true;
 
-                    int userId = App.Db.InsertUser(prompt.Username, prompt.IsAdult);
+                    int sessionId = App.Db.CreateSession(launchedAt.UtcDateTime, submitted ? prompt.IsAdult : (bool?)null);
                     int? score = LiveScoreReader.TryReadScore(launchedAt);
-                    App.Db.InsertGameData(userId, selectedGame.Id, score, (int)stopwatch.Elapsed.TotalSeconds);
+                    App.Db.InsertGameData(sessionId, selectedGame.Id, PlayOutcome.Completed, score, launchedAt.UtcDateTime, endedAt);   // swap in your teammate's outcome detection
+                    if (submitted)
+                        App.Db.InsertVisitor(sessionId, prompt.Username);
 
                     LoadLeaderboard(selectedGame);
                 }
@@ -287,15 +317,7 @@ namespace Capstone_UI
                 {
                     string json = File.ReadAllText(filePath);
                     _gamesList = System.Text.Json.JsonSerializer.Deserialize<List<Game>>(json);
-
-                    if (_gamesList != null && !json.Contains("IsActive", StringComparison.OrdinalIgnoreCase))
-                    {
-                        foreach (var g in _gamesList)
-                        {
-                            g.IsActive = true;
-                        }
-                        SaveGamesList();
-                    }
+                    // IsActive is no longer stored in the JSON; SyncGamesWithDatabase() sets it from games.is_enabled
                 }
                 catch
                 {
