@@ -18,6 +18,7 @@ namespace Capstone_UI
             // Initialize the database service pointing to a local file in the app directory
             string dbPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "kiosk.db");
             Db = new DatabaseService(dbPath);
+            GameSelection.RefreshActiveGamesList();
 
             // Register global focus listeners
             EventManager.RegisterClassHandler(

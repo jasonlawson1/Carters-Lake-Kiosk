@@ -342,18 +342,17 @@ public class DatabaseService
         // Highest score first (plays without a score sort last); ties fall back to most recent play
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
-                          SELECT COALESCE(v.name, 'Anonymous') AS player,
-                                d.score,
-                                d.time_played,
-                                d.started_at
-                                FROM game_data d
-                                LEFT JOIN visitors v ON v.session_id = d.session_id
-                                WHERE d.game_id = $gameId
-                                ORDER BY d.score DESC
-                                LIMIT $top;
-                          
-                          """;
-        cmd.Parameters.AddWithValue("$game_id", gameId);
+                      SELECT COALESCE(v.name, 'Anonymous') AS player,
+                             d.score,
+                             d.time_played,
+                             d.started_at
+                      FROM game_data d
+                      LEFT JOIN visitors v ON v.session_id = d.session_id
+                      WHERE d.game_id = $gameId
+                      ORDER BY d.score IS NULL, d.score DESC, d.started_at DESC
+                      LIMIT $limit;
+                      """;
+        cmd.Parameters.AddWithValue("$gameId", gameId);
         cmd.Parameters.AddWithValue("$limit", limit);
 
         using var reader = cmd.ExecuteReader();
@@ -370,7 +369,7 @@ public class DatabaseService
 
         return leaderboard;
     }
-    
+
     //records one problem with a game. errorType should be one of the GameErrorType constants.
     public void LogGameError(int gameId, string errorType, string? details)
     {

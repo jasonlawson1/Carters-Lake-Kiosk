@@ -76,6 +76,18 @@ namespace Capstone_UI
             }
         }
 
+        private void TextBox_GotFocus(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                KeyboardHelper.OpenTouchKeyboard();
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"Keyboard open error: {ex.Message}");
+            }
+        }
+
         private void Thumbnail_Click(object sender, RoutedEventArgs e)
         {
             try
@@ -177,7 +189,6 @@ namespace Capstone_UI
             }
         }
 
-
         // Event handler for the "Add Game" button click event. Opens a file dialog to select a game executable and adds it to the kiosk system.
         private void AddGameButton_Click(object sender, RoutedEventArgs e)
         {
@@ -196,7 +207,6 @@ namespace Capstone_UI
                     RestoreDirectory = true // Restore the directory to the previously selected directory after closing the dialog
                 };
 
-
                 if (openFileDialog.ShowDialog() == true) // Show the dialog and check if the user selected a file
                 {
                     string sourceExePath = openFileDialog.FileName; // Get the selected executable file path
@@ -214,7 +224,6 @@ namespace Capstone_UI
                     {
                         GameSelection.GamesList = new List<Game>();
                     }
-
 
                     FileInfo newFileInfo = new FileInfo(sourceExePath); // Create a FileInfo object for the selected executable to access its properties
 
@@ -251,7 +260,6 @@ namespace Capstone_UI
 
                     if (string.IsNullOrWhiteSpace(customTitle)) return; // If the user cancels or enters an empty title, exit the method
                     customTitle = customTitle.Trim(); // Trim any leading or trailing whitespace from the custom title
-
 
                     // Check for duplicate titles in the existing games list (case-insensitive)
                     if (GameSelection.GamesList.Any(g => g.Title.Equals(customTitle, StringComparison.OrdinalIgnoreCase)))
@@ -291,7 +299,7 @@ namespace Capstone_UI
 
                     if (!sourceExePath.StartsWith(baseAppDirectory, StringComparison.OrdinalIgnoreCase)) // Check if the source executable is not already in the base application directory
                     {
-                        if (!string.IsNullOrEmpty(sourceDirectory) && Directory.Exists(sourceDirectory)) // Check if the source directory is valid and exists   
+                        if (!string.IsNullOrEmpty(sourceDirectory) && Directory.Exists(sourceDirectory)) // Check if the source directory is valid and exists
                         {
                             CopyDirectory(sourceDirectory, targetDirectory); // Copy the entire source directory (including the executable and any related files) to the target directory
                         }
@@ -308,7 +316,6 @@ namespace Capstone_UI
                     string imageTargetDirectory = Path.Combine(targetDirectory, "Images"); // Define the target directory for storing custom images (thumbnails) for the game
 
                     MessageBox.Show("You can now select up to 4 custom screenshots/thumbnails for this game. Click 'Cancel' at any time to finish selecting.", "Custom Thumbnails", MessageBoxButton.OK, MessageBoxImage.Information); // Window informing about custom thumbnails
-
 
                     // Loop to allow the user to select up to 4 custom images for the game
                     for (int i = 1; i <= 4; i++)
@@ -366,15 +373,17 @@ namespace Capstone_UI
                         Description = customDescription.Trim(),
                         ImagePath = customImageList[0],
                         ImageList = customImageList,
-                        IsActive = true,
+                        IsActive = false,
                         HasScoreboard = hasScoreboard,
                         GameStatus = "Healthy",
                         LastReportDate = "--"
                     };
 
-                    newGame.Id = App.Db.InsertGame(newGame.Title); // Insert the new game into the database and retrieve its assigned ID
+                    newGame.Id = App.Db.InsertGame(newGame.Title, newGame.Category); // Insert the new game into the database and retrieve its assigned ID
+                    App.Db.SetGameEnabled(newGame.Id, false); // Keep newly added games hidden until toggled on in Game Manager
                     GameSelection.GamesList.Add(newGame);
                     GameSelection.SaveGamesList();
+                    GameSelection.RefreshActiveGamesList();
 
                     MessageBox.Show($"'{newGame.Title}' was successfully added with {customImageList.Count} thumbnail(s) and saved permanently!", "Success", MessageBoxButton.OK, MessageBoxImage.Information);
                 }
@@ -389,15 +398,27 @@ namespace Capstone_UI
             }
         }
 
-
-
-
         private void EditLeaderboardButton_Click(
             object sender,
             RoutedEventArgs e)
         {
             NavigationService?.Navigate(
                 new LeaderboardManagementPage());
+        }
+
+        private void AnalyticsButton_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            NavigationService?.Navigate(
+                new SystemDataPage());
+        }
+
+        private void CloseAnalyticsPanel_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            PanelMenuButtons.Visibility = Visibility.Visible;
         }
 
         private void SystemDataButton_Click(
@@ -418,10 +439,6 @@ namespace Capstone_UI
             }
         }
 
-
-
-
-
         private static void CopyDirectory(string sourceDir, string targetDir) // Recursively copies the contents of the source directory to the target directory, including all files and subdirectories
         {
             Directory.CreateDirectory(targetDir); // Ensure the target directory exists before copying files and subdirectories
@@ -439,7 +456,6 @@ namespace Capstone_UI
             }
         }
 
-
         private void ManageGameListButton_Click(object sender, RoutedEventArgs e) // Event handler for the "Manage Game List" button click event. Displays the game management panel and populates the data grid with current games.
         {
             PanelMenuButtons.Visibility = Visibility.Collapsed; // Hide the main menu buttons panel to focus on game management
@@ -447,7 +463,6 @@ namespace Capstone_UI
             GamesDataGrid.ItemsSource = null; // Clear the existing items to ensure refresh
             GamesDataGrid.ItemsSource = GameSelection.GamesList; // Set the items source to the current list of games
         }
-
 
         private void EditDescriptionButton_Click(object sender, RoutedEventArgs e)
         {
@@ -506,19 +521,23 @@ namespace Capstone_UI
         {
             try
             {
-                // Instantly save when the visibility toggle is clicked
+                if (sender is FrameworkElement { DataContext: Game game })
+                {
+                    App.Db.SetGameEnabled(game.Id, game.IsActive);
+                }
+
                 if (GamesDataGrid.ItemsSource is List<Game> currentList)
                 {
                     GameSelection.GamesList = currentList;
                 }
                 GameSelection.SaveGamesList();
+                GameSelection.RefreshActiveGamesList();
             }
             catch (Exception ex)
             {
                 System.Diagnostics.Debug.WriteLine($"Visibility save error: {ex.Message}");
             }
         }
-
 
         private void CloseManagePanel_Click(object sender, RoutedEventArgs e) // Event handler for the "Close" button click event in the game management panel. Hides the game management panel and returns to the main menu.
         {
@@ -534,6 +553,7 @@ namespace Capstone_UI
                 {
                     GameSelection.GamesList = updatedList;
                     GameSelection.SaveGamesList();
+                    GameSelection.RefreshActiveGamesList();
 
                     MessageBox.Show("All game configurations and visibility settings were saved successfully.", "Saved", MessageBoxButton.OK, MessageBoxImage.Information);
                 }
@@ -561,7 +581,7 @@ namespace Capstone_UI
                     return;
                 }
 
-                string currentGames = string.Join("\n", GameSelection.GamesList.Select(g => g.Title)); // Create a string listing all current game titles for display in the prompt 
+                string currentGames = string.Join("\n", GameSelection.GamesList.Select(g => g.Title)); // Create a string listing all current game titles for display in the prompt
 
                 string inputTitle = KeyboardHelper.PromptWithKeyboard(
                     $"Current games on kiosk:\n{currentGames}\n\nEnter the exact title of the game you want to remove:",
@@ -603,35 +623,25 @@ namespace Capstone_UI
                     }
 
                     GameSelection.GamesList.Remove(match); // Remove the game from the in-memory list of games
-                    GameSelection.SaveGamesList(); // Save the updated game list to persist the removal
+                    GameSelection.SaveGamesList(); // Save the updated list to disk
+                    GameSelection.RefreshActiveGamesList(); // Refresh the active games list so removed games are no longer shown
+                    GamesDataGrid.Items.Refresh(); // Refresh the DataGrid view if open
 
-                    MessageBox.Show($"'{match.Title}' was successfully removed from the kiosk and its folder was deleted from disk!", "Success", MessageBoxButton.OK, MessageBoxImage.Information);
+                    MessageBox.Show($"'{match.Title}' was removed.", "Removed", MessageBoxButton.OK, MessageBoxImage.Information);
                 }
                 else
                 {
-                    MessageBox.Show($"No game found matching '{inputTitle}'. Please check the title and try again.", "Not Found", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    MessageBox.Show($"No game found with the title '{inputTitle.Trim()}'.", "Not Found", MessageBoxButton.OK, MessageBoxImage.Warning);
                 }
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"Could not remove game: {ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show($"Could not remove game: {ex.Message}", "Error Removing Game", MessageBoxButton.OK, MessageBoxImage.Error);
             }
-        }
-
-        private void TextBox_GotFocus(object sender, RoutedEventArgs e) // Event handler for the GotFocus event of text boxes in the game management panel. Opens the touch keyboard when a text box gains focus.
-        {
-            KeyboardHelper.OpenTouchKeyboard();
-        }
-
-        private void AnalyticsButton_Click(object sender, RoutedEventArgs e)
-        {
-            NavigationService.Navigate(new Uri("Views/AnalyticsDashboard.xaml", UriKind.Relative));
-        }
-
-        private void CloseAnalyticsPanel_Click(object sender, RoutedEventArgs e)
-        {
-            PanelAnalytics.Visibility = Visibility.Collapsed;
-            PanelMenuButtons.Visibility = Visibility.Visible;
+            finally
+            {
+                KeyboardHelper.CloseTouchKeyboard();
+            }
         }
     }
 }
