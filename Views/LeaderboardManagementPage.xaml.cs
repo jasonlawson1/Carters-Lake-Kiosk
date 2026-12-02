@@ -54,6 +54,11 @@ namespace Capstone_UI
             object sender,
             SelectionChangedEventArgs e)
         {
+            LoadSelectedGameLeaderboard();
+        }
+
+        private void LoadSelectedGameLeaderboard()
+        {
             VisibleEntries.Clear();
             HiddenEntries.Clear();
 
@@ -64,31 +69,43 @@ namespace Capstone_UI
 
             try
             {
-                var entries = App.Db.GetLeaderboard(
+                var entries = App.Db.GetLeaderboardForManagement(
                     selectedGame.Id,
-                    20);
+                    100);
+
+                int visibleRank = 1;
 
                 foreach (var entry in entries)
                 {
-                    VisibleEntries.Add(
-                        new RangerLeaderboardEntry
-                        {
-                            Rank = entry.Rank,
-                            Name = entry.Username,
-                            DisplayValue = entry.Score?.ToString() ?? "No score",
-                            Status = "Visible"
-                        });
+                    var rangerEntry = new RangerLeaderboardEntry
+                    {
+                        GameDataId = entry.GameDataId,
+                        Name = entry.Username,
+                        DisplayValue = entry.Score?.ToString("N0") ?? "No score",
+                        Status = entry.IsHidden ? "Hidden" : "Visible"
+                    };
+
+                    if (entry.IsHidden)
+                    {
+                        HiddenEntries.Add(rangerEntry);
+                    }
+                    else
+                    {
+                        rangerEntry.Rank = visibleRank++;
+                        VisibleEntries.Add(rangerEntry);
+                    }
                 }
 
                 LeaderboardStatusText.Text =
                     entries.Count == 0
                         ? "No leaderboard entries exist for this game yet."
-                        : $"{entries.Count} current leaderboard entr{(entries.Count == 1 ? "y" : "ies")}.";
+                        : $"{VisibleEntries.Count} visible, {HiddenEntries.Count} hidden.";
             }
-            catch
+            catch (System.Exception ex)
             {
                 LeaderboardStatusText.Text =
                     "Leaderboard data could not be loaded from the current database.";
+                System.Diagnostics.Debug.WriteLine($"Leaderboard management load error: {ex.Message}");
             }
         }
 
@@ -106,15 +123,19 @@ namespace Capstone_UI
                 return;
             }
 
-            VisibleEntries.Remove(entry);
-            entry.Status = "Hidden this session";
-            HiddenEntries.Add(entry);
-
-            MessageBox.Show(
-                "The entry is hidden in this Ranger screen for the current app session. Persistent hide/restore will use the revised database moderation service when it is merged.",
-                "Leaderboard Management",
-                MessageBoxButton.OK,
-                MessageBoxImage.Information);
+            try
+            {
+                App.Db.SetLeaderboardEntryHidden(entry.GameDataId, true);
+                LoadSelectedGameLeaderboard();
+            }
+            catch (System.Exception ex)
+            {
+                MessageBox.Show(
+                    $"Could not hide the leaderboard entry: {ex.Message}",
+                    "Leaderboard Management",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+            }
         }
 
         private void RestoreSelectedButton_Click(
@@ -131,11 +152,19 @@ namespace Capstone_UI
                 return;
             }
 
-            HiddenEntries.Remove(entry);
-            entry.Status = "Visible";
-            VisibleEntries.Add(entry);
-
-            RecalculateVisibleRanks();
+            try
+            {
+                App.Db.SetLeaderboardEntryHidden(entry.GameDataId, false);
+                LoadSelectedGameLeaderboard();
+            }
+            catch (System.Exception ex)
+            {
+                MessageBox.Show(
+                    $"Could not restore the leaderboard entry: {ex.Message}",
+                    "Leaderboard Management",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+            }
         }
 
         private void RecalculateVisibleRanks()
@@ -154,6 +183,7 @@ namespace Capstone_UI
 
     public class RangerLeaderboardEntry
     {
+        public int GameDataId { get; set; }
         public int Rank { get; set; }
         public string Name { get; set; } = "";
         public string DisplayValue { get; set; } = "";

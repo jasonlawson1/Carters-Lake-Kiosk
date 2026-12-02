@@ -8,14 +8,20 @@ namespace Capstone_UI
 {
     public partial class GamePopularityPage : Page
     {
+        private readonly DateTime _startDate;
+        private readonly DateTime _endDate;
+
         public GamePopularityPage(
             DateTime startDate,
             DateTime endDate)
         {
             InitializeComponent();
 
+            _startDate = startDate;
+            _endDate = endDate;
+
             GamePopularityList.ItemsSource =
-                MockAnalyticsService.GetGamePopularity(
+                App.Db.GetGamePopularity(
                     startDate,
                     endDate);
         }
@@ -38,7 +44,9 @@ namespace Capstone_UI
             NavigationService?.Navigate(
                 new GameDetailPage(
                     game.GameId,
-                    game.GameName));
+                    game.GameName,
+                    _startDate,
+                    _endDate));
         }
 
         private void Back_Click(

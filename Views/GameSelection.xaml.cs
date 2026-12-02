@@ -1,4 +1,4 @@
-﻿using Capstone_UI.Models;
+using Capstone_UI.Models;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -60,7 +60,7 @@ namespace Capstone_UI
         {
             // Make sure every game exists in the database first
             foreach (var game in GamesList)
-                App.Db.EnsureGame(game.Id, game.Title);
+                App.Db.EnsureGame(game.Id, game.Title, game.Category);
 
             var enabledIds = App.Db.GetEnabledGameIds();
             var errors = App.Db.GetErrorSummary(DateTime.UtcNow.AddDays(-7)); // 3-incident window: confirm with your lead
