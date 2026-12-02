@@ -15,7 +15,11 @@ namespace Capstone_UI.Models
             "Fantastic!"
         };
 
+        public int GameDataId { get; set; }
+
         public int Rank { get; set; }
+
+        public bool IsHidden { get; set; }
 
         public string Username { get; set; } = "";
 

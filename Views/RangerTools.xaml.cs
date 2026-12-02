@@ -411,7 +411,7 @@ namespace Capstone_UI
             RoutedEventArgs e)
         {
             NavigationService?.Navigate(
-                new SystemDataPage());
+                new AnalyticsDashboard());
         }
 
         private void CloseAnalyticsPanel_Click(

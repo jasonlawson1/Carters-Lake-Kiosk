@@ -14,7 +14,7 @@ namespace Capstone_UI
             InitializeComponent();
 
             CategoryList.ItemsSource =
-                MockAnalyticsService.GetCategoryUsage(
+                App.Db.GetCategoryUsage(
                     startDate,
                     endDate);
         }
