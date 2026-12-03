@@ -16,6 +16,10 @@
         <TextBlock Text="What's your name?" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,8"/>
         <TextBox x:Name="NameBox" MaxLength="15" FontSize="20" Padding="6" Margin="0,0,0,16" BorderBrush="#C29B38"/>
 
+        <!-- Hidden until Submit_Click shows a message (empty name or blocked word) -->
+        <TextBlock x:Name="ErrorText" Foreground="#A6192E" FontSize="16" Visibility="Collapsed"
+                   TextWrapping="Wrap" Margin="0,-8,0,16"/>
+
         <CheckBox x:Name="AdultCheckBox" Content="Are you an adult?" FontSize="18" Margin="0,0,0,24" BorderBrush="#C29B38"/>
 
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">

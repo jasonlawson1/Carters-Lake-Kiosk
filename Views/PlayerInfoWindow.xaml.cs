@@ -1,6 +1,7 @@
 ﻿using System.Windows;
 using System;
 using System.Windows.Threading;
+using Capstone_UI.Services;
 
 namespace Capstone_UI.Views;
 
@@ -43,6 +44,14 @@ public partial class PlayerInfoWindow : Window
         {
             MessageBox.Show("Please enter a name.");
             return;   // keep the window open
+        }
+        if (!NameFilter.Default.IsAllowed(NameBox.Text.Trim()))
+        {
+            ErrorText.Text = "Please choose a different name.";
+            ErrorText.Visibility = Visibility.Visible;
+            NameBox.SelectAll();
+            NameBox.Focus();
+            return;
         }
 
         //Username is used in gameselection.xaml.cs to pull what the user types
