@@ -34,14 +34,13 @@ namespace Capstone_UI
             }
 
             GameSelector.ItemsSource = GameSelection.GamesList
-                .Where(game => game.HasScoreboard)
                 .OrderBy(game => game.Title)
                 .ToList();
 
             if (GameSelector.Items.Count == 0)
             {
                 LeaderboardStatusText.Text =
-                    "No installed games are marked as leaderboard-enabled.";
+                    "No installed games are available.";
                 GameSelector.IsEnabled = false;
                 return;
             }
@@ -81,7 +80,11 @@ namespace Capstone_UI
                     {
                         GameDataId = entry.GameDataId,
                         Name = entry.Username,
-                        DisplayValue = entry.Score?.ToString("N0") ?? "No score",
+                        DisplayValue = entry.Score.HasValue
+                            ? entry.Score.Value.ToString("N0")
+                            : selectedGame.HasScoreboard
+                                ? "No score"
+                                : "Good Job!",
                         Status = entry.IsHidden ? "Hidden" : "Visible"
                     };
 

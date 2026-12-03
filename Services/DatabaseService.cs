@@ -201,6 +201,35 @@ public class DatabaseService
     }
 
 
+    // Returns the oldest database ID for a game title, ignoring case.
+    // Used when a Ranger re-adds a previously removed game so its historical analytics
+    // can stay connected to the same game identity.
+    public int? GetGameIdByName(string name)
+    {
+        using var conn = new SqliteConnection(_connectionString);
+        conn.Open();
+
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+                          SELECT id
+                          FROM games
+                          WHERE name = $name COLLATE NOCASE
+                          ORDER BY id
+                          LIMIT 1;
+                          """;
+        cmd.Parameters.AddWithValue("$name", name);
+
+        object? result = cmd.ExecuteScalar();
+
+        if (result == null || result == DBNull.Value)
+        {
+            return null;
+        }
+
+        return Convert.ToInt32(result);
+    }
+
+
     //adds a NEW game (from Ranger Tools). It starts disabled (the column's DEFAULT 0).
     //returns the new game id.
     public int InsertGame(string name, string? category = null)
@@ -594,7 +623,7 @@ public class DatabaseService
             JOIN games g ON g.id = d.game_id
             WHERE d.started_at >= $startUtc
               AND d.started_at < $endUtc
-            GROUP BY g.id, g.name
+            GROUP BY g.name COLLATE NOCASE
             ORDER BY COUNT(d.id) DESC, g.name ASC
             LIMIT 1;
             """;
@@ -758,16 +787,16 @@ public class DatabaseService
 
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
-            SELECT g.id,
+            SELECT MIN(g.id) AS canonical_id,
                    g.name,
-                   g.is_enabled,
+                   MAX(g.is_enabled) AS is_enabled,
                    COUNT(d.id) AS session_count
             FROM games g
             LEFT JOIN game_data d
               ON d.game_id = g.id
              AND d.started_at >= $startUtc
              AND d.started_at < $endUtc
-            GROUP BY g.id, g.name, g.is_enabled
+            GROUP BY g.name COLLATE NOCASE
             ORDER BY session_count DESC, g.name ASC;
             """;
         cmd.Parameters.AddWithValue("$startUtc", ToDbTime(startDate));
@@ -825,7 +854,7 @@ public class DatabaseService
              AND d.started_at >= $startUtc
              AND d.started_at < $endUtc
             WHERE g.educational_category IS NOT NULL
-            GROUP BY g.id, g.educational_category, g.name
+            GROUP BY g.educational_category, g.name COLLATE NOCASE
             ORDER BY g.educational_category, session_count DESC, g.name ASC;
             """;
         cmd.Parameters.AddWithValue("$startUtc", ToDbTime(startDate));
@@ -874,12 +903,13 @@ public class DatabaseService
                    COALESCE(SUM(CASE WHEN outcome = 'early_exit' THEN 1 ELSE 0 END), 0),
                    COALESCE(SUM(CASE WHEN outcome = 'timeout' THEN 1 ELSE 0 END), 0),
                    MAX(score)
-            FROM game_data
-            WHERE game_id = $gameId
-              AND started_at >= $startUtc
-              AND started_at < $endUtc;
+            FROM game_data d
+            JOIN games g ON g.id = d.game_id
+            WHERE g.name = $gameName COLLATE NOCASE
+              AND d.started_at >= $startUtc
+              AND d.started_at < $endUtc;
             """;
-        cmd.Parameters.AddWithValue("$gameId", gameId);
+        cmd.Parameters.AddWithValue("$gameName", gameName);
         cmd.Parameters.AddWithValue("$startUtc", ToDbTime(startDate));
         cmd.Parameters.AddWithValue("$endUtc", ToDbTime(endDate));
 
@@ -904,12 +934,13 @@ public class DatabaseService
         using var errorCmd = conn.CreateCommand();
         errorCmd.CommandText = """
             SELECT COUNT(*)
-            FROM game_errors
-            WHERE game_id = $gameId
-              AND occurred_at >= $startUtc
-              AND occurred_at < $endUtc;
+            FROM game_errors e
+            JOIN games g ON g.id = e.game_id
+            WHERE g.name = $gameName COLLATE NOCASE
+              AND e.occurred_at >= $startUtc
+              AND e.occurred_at < $endUtc;
             """;
-        errorCmd.Parameters.AddWithValue("$gameId", gameId);
+        errorCmd.Parameters.AddWithValue("$gameName", gameName);
         errorCmd.Parameters.AddWithValue("$startUtc", ToDbTime(startDate));
         errorCmd.Parameters.AddWithValue("$endUtc", ToDbTime(endDate));
         int technicalIssues = Convert.ToInt32(errorCmd.ExecuteScalar());

@@ -12,14 +12,42 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Navigation;
 using System.Windows.Shapes;
+using System.Windows.Threading;
 
 namespace Capstone_UI
 {
     public partial class MainWindow : Window
     {
+        private readonly DispatcherTimer _rangerIdleTimer;
+        private readonly object _visitorHomeContent;
+        private static readonly TimeSpan RangerIdleTimeout = TimeSpan.FromMinutes(5);
+
         public MainWindow()
         {
             InitializeComponent();
+
+            _visitorHomeContent = MainFrame.Content;
+
+            _rangerIdleTimer = new DispatcherTimer
+            {
+                Interval = RangerIdleTimeout
+            };
+            _rangerIdleTimer.Tick += RangerIdleTimer_Tick;
+
+            AddHandler(
+                PreviewMouseDownEvent,
+                new MouseButtonEventHandler(RangerMouseActivityDetected),
+                true);
+
+            AddHandler(
+                PreviewKeyDownEvent,
+                new KeyEventHandler(RangerKeyActivityDetected),
+                true);
+
+            AddHandler(
+                PreviewTouchDownEvent,
+                new EventHandler<TouchEventArgs>(RangerTouchActivityDetected),
+                true);
         }
 
         private void Play_Button_Click(object sender, RoutedEventArgs e)
@@ -32,11 +60,23 @@ namespace Capstone_UI
             SolidColorBrush redBrush = (TryFindResource("ExitRed") as SolidColorBrush)
                 ?? new SolidColorBrush((Color)ColorConverter.ConvertFromString("#A6192E"));
 
+            bool isRangerPage = IsRangerAreaPage(e.Content);
+
+            if (isRangerPage)
+            {
+                ResetRangerIdleTimer();
+                RangerButton.Visibility = Visibility.Collapsed;
+            }
+            else
+            {
+                StopRangerIdleTimer();
+                RangerButton.Visibility = Visibility.Visible;
+            }
+
             if (e.Content is RangerTools)
             {
-                // Ranger Tools should be exited through the explicit Ranger Logout action.
+                // Ranger Tools home should be exited through the explicit Ranger Logout action.
                 FooterActionButton.Visibility = Visibility.Collapsed;
-                RangerButton.Visibility = Visibility.Collapsed;
                 return;
             }
 
@@ -52,8 +92,73 @@ namespace Capstone_UI
                 FooterActionButton.Content = "🛑 Exit Kiosk";
                 FooterActionButton.Background = redBrush;
             }
+        }
 
-            RangerButton.Visibility = Visibility.Visible;
+        private static bool IsRangerAreaPage(object? content)
+        {
+            return content is RangerTools
+                || content is AnalyticsDashboard
+                || content is GamePopularityPage
+                || content is GameDetailPage
+                || content is EducationalCategoriesPage
+                || content is LeaderboardManagementPage
+                || content is SystemDataPage;
+        }
+
+        private void RangerMouseActivityDetected(object sender, MouseButtonEventArgs e)
+        {
+            ResetRangerTimerIfActive();
+        }
+
+        private void RangerKeyActivityDetected(object sender, KeyEventArgs e)
+        {
+            ResetRangerTimerIfActive();
+        }
+
+        private void RangerTouchActivityDetected(object sender, TouchEventArgs e)
+        {
+            ResetRangerTimerIfActive();
+        }
+
+        private void ResetRangerTimerIfActive()
+        {
+            if (IsRangerAreaPage(MainFrame.Content))
+            {
+                ResetRangerIdleTimer();
+            }
+        }
+
+        private void ResetRangerIdleTimer()
+        {
+            _rangerIdleTimer.Stop();
+            _rangerIdleTimer.Start();
+        }
+
+        private void StopRangerIdleTimer()
+        {
+            _rangerIdleTimer.Stop();
+        }
+
+        private void RangerIdleTimer_Tick(object? sender, EventArgs e)
+        {
+            StopRangerIdleTimer();
+
+            if (!IsRangerAreaPage(MainFrame.Content))
+            {
+                return;
+            }
+
+            ReturnToVisitorHome();
+        }
+
+        private void ReturnToVisitorHome()
+        {
+            MainFrame.Navigate(_visitorHomeContent);
+
+            while (MainFrame.NavigationService?.RemoveBackEntry() != null)
+            {
+                // Remove Ranger/admin pages from navigation history.
+            }
         }
 
         private void FooterActionButton_Click(object sender, RoutedEventArgs e)
