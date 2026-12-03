@@ -633,4 +633,17 @@ public sealed class DatabaseServiceTests : IDisposable
         Assert.AreEqual(100, details.BestScore);
     }
 
+
+    [TestMethod]
+    public void GetGameIdByName_ReusesHistoricalGameIgnoringCase()
+    {
+        int originalId = _db.InsertGame(
+            "Boat Safety",
+            "Water Safety");
+
+        int? reusedId = _db.GetGameIdByName("boat safety");
+
+        Assert.AreEqual(originalId, reusedId);
+    }
+
 }

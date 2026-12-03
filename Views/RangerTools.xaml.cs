@@ -268,6 +268,27 @@ namespace Capstone_UI
                         return;
                     }
 
+                    // If this title exists only in historical database records, confirm that
+                    // the Ranger is re-adding the same game before reconnecting its analytics.
+                    int? existingGameId = App.Db.GetGameIdByName(customTitle);
+
+                    if (existingGameId.HasValue)
+                    {
+                        MessageBoxResult reuseResult = MessageBox.Show(
+                            $"A previously removed game named '{customTitle}' already exists in the database.\n\n" +
+                            "Is this the same game?\n\n" +
+                            "Selecting Yes will reconnect this installation to the existing gameplay and analytics history. " +
+                            "Selecting No will cancel the add so you can use a different title.",
+                            "Previously Installed Game",
+                            MessageBoxButton.YesNo,
+                            MessageBoxImage.Warning);
+
+                        if (reuseResult != MessageBoxResult.Yes)
+                        {
+                            return;
+                        }
+                    }
+
                     // Custom Category
                     string customCategory = KeyboardHelper.PromptWithKeyboard(
                         "Enter the category (e.g., Water Safety, Puzzle, ...):",
@@ -379,7 +400,22 @@ namespace Capstone_UI
                         LastReportDate = "--"
                     };
 
-                    newGame.Id = App.Db.InsertGame(newGame.Title, newGame.Category); // Insert the new game into the database and retrieve its assigned ID
+                    if (existingGameId.HasValue)
+                    {
+                        // Reuse the historical game ID so old and new sessions remain under one game.
+                        newGame.Id = existingGameId.Value;
+                        App.Db.EnsureGame(
+                            newGame.Id,
+                            newGame.Title,
+                            newGame.Category);
+                    }
+                    else
+                    {
+                        newGame.Id = App.Db.InsertGame(
+                            newGame.Title,
+                            newGame.Category);
+                    }
+
                     App.Db.SetGameEnabled(newGame.Id, false); // Keep newly added games hidden until toggled on in Game Manager
                     GameSelection.GamesList.Add(newGame);
                     GameSelection.SaveGamesList();
