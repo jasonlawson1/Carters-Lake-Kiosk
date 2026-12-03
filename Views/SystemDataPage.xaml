@@ -10,12 +10,52 @@
         <SolidColorBrush x:Key="AccentGold" Color="#C7A441" />
         <SolidColorBrush x:Key="ExitRed" Color="#A6192E" />
 
+        <Style x:Key="TouchCalendarDayButtonStyle"
+               TargetType="{x:Type CalendarDayButton}">
+            <Setter Property="FontSize" Value="20" />
+            <Setter Property="MinWidth" Value="54" />
+            <Setter Property="MinHeight" Value="48" />
+            <Setter Property="Margin" Value="3" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+
+        <Style x:Key="TouchCalendarButtonStyle"
+               TargetType="{x:Type CalendarButton}">
+            <Setter Property="FontSize" Value="19" />
+            <Setter Property="MinWidth" Value="82" />
+            <Setter Property="MinHeight" Value="54" />
+            <Setter Property="Margin" Value="3" />
+        </Style>
+
+        <Style x:Key="TouchCalendarStyle"
+               TargetType="{x:Type Calendar}">
+            <Setter Property="FontSize" Value="20" />
+            <Setter Property="MinWidth" Value="480" />
+            <Setter Property="MinHeight" Value="410" />
+            <Setter Property="CalendarDayButtonStyle"
+                    Value="{StaticResource TouchCalendarDayButtonStyle}" />
+            <Setter Property="CalendarButtonStyle"
+                    Value="{StaticResource TouchCalendarButtonStyle}" />
+        </Style>
+
+        <Style x:Key="TouchDatePickerStyle"
+               TargetType="{x:Type DatePicker}">
+            <Setter Property="Height" Value="66" />
+            <Setter Property="FontSize" Value="21" />
+            <Setter Property="Padding" Value="14,9" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="CalendarStyle"
+                    Value="{StaticResource TouchCalendarStyle}" />
+        </Style>
+
         <Style x:Key="ActionButtonStyle" TargetType="Button">
             <Setter Property="Foreground" Value="White" />
             <Setter Property="Background" Value="{StaticResource ForestGreen}" />
             <Setter Property="FontWeight" Value="Bold" />
-            <Setter Property="FontSize" Value="14" />
-            <Setter Property="Padding" Value="14,9" />
+            <Setter Property="FontSize" Value="17" />
+            <Setter Property="Padding" Value="18,13" />
         </Style>
     </Page.Resources>
 
@@ -53,7 +93,7 @@
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="260" />
+                            <ColumnDefinition Width="410" />
                         </Grid.ColumnDefinitions>
 
                         <StackPanel>
@@ -69,25 +109,26 @@
                                 Margin="0,6,20,0" />
 
                             <TextBlock
-                                Text="The export will include anonymized gameplay session data after the revised database export service is integrated."
+                                Text="The export contains anonymized gameplay sessions, timestamps, duration, outcome, score where available, category, and non-identifying age group. Visitor names are never exported."
                                 TextWrapping="Wrap"
                                 Foreground="#555555"
                                 Margin="0,6,20,0" />
                         </StackPanel>
 
-                        <StackPanel Grid.Column="1">
+                        <StackPanel Grid.Column="1" Margin="12,0,0,0">
                             <TextBlock Text="Start date" FontWeight="Bold" />
-                            <DatePicker x:Name="StartDatePicker" Margin="0,4,0,8" />
+                            <DatePicker x:Name="StartDatePicker" Style="{StaticResource TouchDatePickerStyle}" Margin="0,8,0,18" />
 
                             <TextBlock Text="End date" FontWeight="Bold" />
-                            <DatePicker x:Name="EndDatePicker" Margin="0,4,0,8" />
+                            <DatePicker x:Name="EndDatePicker" Style="{StaticResource TouchDatePickerStyle}" Margin="0,8,0,20" />
 
                             <Button
                                 x:Name="ExportCsvButton"
-                                Content="CSV Export Pending Integration"
+                                Content="Export CSV"
                                 Style="{StaticResource ActionButtonStyle}"
-                                IsEnabled="False"
-                                ToolTip="Requires the revised database export service." />
+                                Height="58"
+                                Click="ExportCsvButton_Click"
+                                ToolTip="Export anonymized gameplay data to a CSV file." />
                         </StackPanel>
                     </Grid>
                 </Border>
@@ -136,3 +177,4 @@
         </ScrollViewer>
     </Grid>
 </Page>
+

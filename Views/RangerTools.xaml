@@ -1,4 +1,4 @@
-<Page x:Class="Capstone_UI.RangerTools"
+﻿<Page x:Class="Capstone_UI.RangerTools"
       xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
       xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
@@ -15,6 +15,7 @@
         <SolidColorBrush x:Key="ForestGreenHover" Color="#295636"/>
         <SolidColorBrush x:Key="AccentGold" Color="#C29B38"/>
         <SolidColorBrush x:Key="ExitRed" Color="#A6192E"/>
+        <SolidColorBrush x:Key="ExitRedHover" Color="#7A1020"/>
 
         <!-- Large Centered Touch Button Style -->
         <Style x:Key="RangerToolButtonStyle" TargetType="Button">
@@ -54,6 +55,52 @@
             </Setter>
         </Style>
 
+
+        <Style x:Key="RangerLogoutButtonStyle" TargetType="Button">
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="Background" Value="{StaticResource ExitRed}"/>
+            <Setter Property="FontSize" Value="23"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="border"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="18"
+                                BorderBrush="{StaticResource AccentGold}"
+                                BorderThickness="2"
+                                Padding="8,5">
+                            <Border.Effect>
+                                <DropShadowEffect BlurRadius="15"
+                                                  ShadowDepth="5"
+                                                  Direction="270"
+                                                  Color="Black"
+                                                  Opacity="0.3"/>
+                            </Border.Effect>
+                            <ContentPresenter HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="border"
+                                        Property="Background"
+                                        Value="{StaticResource ExitRedHover}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="border"
+                                        Property="RenderTransform">
+                                    <Setter.Value>
+                                        <ScaleTransform ScaleX="0.98"
+                                                        ScaleY="0.98"/>
+                                    </Setter.Value>
+                                </Setter>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <!-- Edit Panel Action Button Style -->
         <Style x:Key="EditActionButtonStyle" TargetType="Button">
             <Setter Property="Foreground" Value="White"/>
@@ -156,51 +203,50 @@
                                HorizontalAlignment="Center"
                                Margin="0,0,0,14"/>
 
-                    <Button Content="➕ Add Game"
+                    <Button Content="&#x2795; Add Game"
                             Style="{StaticResource RangerToolButtonStyle}"
                             Width="640"
                             Height="60"
                             Margin="0,0,0,8"
                             Click="AddGameButton_Click"/>
 
-                    <Button Content="📝 Manage Game List"
+                    <Button Content="&#x1F4DD; Manage Game List"
                             Style="{StaticResource RangerToolButtonStyle}"
                             Width="640"
                             Height="60"
                             Margin="0,0,0,8"
                             Click="ManageGameListButton_Click"/>
 
-                    <Button Content="🗑️ Remove Game"
+                    <Button Content="&#x1F5D1;&#xFE0F; Remove Game"
                             Style="{StaticResource RangerToolButtonStyle}"
                             Width="640"
                             Height="60"
                             Margin="0,0,0,8"
                             Click="RemoveGameButton_Click"/>
 
-                    <Button Content="🏆 Leaderboard Management"
+                    <Button Content="&#x1F3C6; Leaderboard Management"
                             Style="{StaticResource RangerToolButtonStyle}"
                             Width="640"
                             Height="60"
                             Margin="0,0,0,8"
                             Click="EditLeaderboardButton_Click"/>
 
-                    <Button Content="📊 Analytics"
+                    <Button Content="&#x1F4CA; Analytics"
                             Style="{StaticResource RangerToolButtonStyle}"
                             Width="640"
                             Height="60"
                             Margin="0,0,0,8"
                             Click="AnalyticsButton_Click"/>
 
-                    <Button Content="💾 System &amp; Data"
+                    <Button Content="&#x1F4BE; System &amp; Data"
                             Style="{StaticResource RangerToolButtonStyle}"
                             Width="640"
                             Height="60"
                             Margin="0,0,0,8"
                             Click="SystemDataButton_Click"/>
 
-                    <Button Content="🔒 Ranger Logout"
-                            Style="{StaticResource RangerToolButtonStyle}"
-                            Background="{StaticResource ExitRed}"
+                    <Button Content="&#x1F512; Ranger Logout"
+                            Style="{StaticResource RangerLogoutButtonStyle}"
                             Width="640"
                             Height="60"
                             Click="RangerLogoutButton_Click"/>
@@ -332,7 +378,7 @@
                     <!-- Bottom Action Buttons Row (Back & Save) -->
                     <Grid VerticalAlignment="Bottom">
                         <!-- Left: Back Button -->
-                        <Button Content="⬅️ Back" 
+                        <Button Content="&#x2B05;&#xFE0F; Back" 
                                 Style="{StaticResource EditActionButtonStyle}" 
                                 Background="{StaticResource ExitRed}" 
                                 HorizontalAlignment="Left" 
@@ -341,7 +387,7 @@
 
                         <!-- Right: Save Changes Button -->
                         <Button x:Name="BtnSaveChanges" 
-                                Content="💾 Save All Changes" 
+                                Content="&#x1F4BE; Save All Changes" 
                                 Style="{StaticResource EditActionButtonStyle}" 
                                 Background="#2C5E3B" 
                                 HorizontalAlignment="Right" 
@@ -383,7 +429,7 @@
                     <TextBlock Text="Recent Sessions (Name | Age Group | Game | Duration)" FontSize="16" FontWeight="Bold" Foreground="#4A584D" Margin="0,0,0,5"/>
                     <ListBox x:Name="RecentSessionsList" Height="175" FontSize="14" BorderBrush="{StaticResource AccentGold}" BorderThickness="1.5"/>
 
-                    <Button Content="⬅️ Back" Style="{StaticResource EditActionButtonStyle}" Background="{StaticResource ExitRed}" HorizontalAlignment="Left" Click="CloseAnalyticsPanel_Click" Width="110" Height="42" Margin="0,15,0,0"/>
+                    <Button Content="&#x2B05;&#xFE0F; Back" Style="{StaticResource EditActionButtonStyle}" Background="{StaticResource ExitRed}" HorizontalAlignment="Left" Click="CloseAnalyticsPanel_Click" Width="110" Height="42" Margin="0,15,0,0"/>
                 </StackPanel>
             </Grid>
         </Border>
