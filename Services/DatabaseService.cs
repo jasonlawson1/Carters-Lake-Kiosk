@@ -244,8 +244,8 @@ public class DatabaseService
         cmd.CommandText = """
                           SELECT COUNT(*)
                           FROM game_data gd
-                          JOIN users u ON gd.user_id = u.id
-                          WHERE u.is_adult = 1;
+                          JOIN sessions s ON gd.session_id = s.id
+                          WHERE s.is_adult = 1;
                           """;
 
         return Convert.ToInt32(cmd.ExecuteScalar());
@@ -260,8 +260,26 @@ public class DatabaseService
         cmd.CommandText = """
                           SELECT COUNT(*)
                           FROM game_data gd
-                          JOIN users u ON gd.user_id = u.id
-                          WHERE u.is_adult = 0;
+                          JOIN sessions s ON gd.session_id = s.id
+                          WHERE s.is_adult = 0;
+                          """;
+
+        return Convert.ToInt32(cmd.ExecuteScalar());
+    }
+
+    // Plays where the visitor skipped the survey, so adult/under 18 isn't known.
+    // Adult + Under 18 + this = total plays.
+    public int GetUnknownAgeSessionCount()
+    {
+        using var conn = new SqliteConnection(_connectionString);
+        conn.Open();
+
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+                          SELECT COUNT(*)
+                          FROM game_data gd
+                          JOIN sessions s ON gd.session_id = s.id
+                          WHERE s.is_adult IS NULL;
                           """;
 
         return Convert.ToInt32(cmd.ExecuteScalar());
@@ -304,12 +322,17 @@ public class DatabaseService
         conn.Open();
 
         using var cmd = conn.CreateCommand();
+        // Name comes from visitors (LEFT JOIN, so plays with no name still show); adult flag comes from sessions
         cmd.CommandText = """
-                          SELECT u.username, u.is_adult, g.name, gd.time_played
+                          SELECT COALESCE(v.name, 'Anonymous') AS player,
+                                 s.is_adult,
+                                 g.name,
+                                 gd.time_played
                           FROM game_data gd
-                          JOIN users u ON gd.user_id = u.id
+                          JOIN sessions s ON gd.session_id = s.id
+                          LEFT JOIN visitors v ON v.session_id = gd.session_id
                           JOIN games g ON gd.game_id = g.id
-                          ORDER BY gd.played_at DESC
+                          ORDER BY gd.started_at DESC
                           LIMIT 10;
                           """;
 
@@ -318,11 +341,13 @@ public class DatabaseService
         while (reader.Read())
         {
             string username = reader.GetString(0);
-            bool isAdult = reader.GetInt32(1) == 1;
             string gameName = reader.GetString(2);
             int timePlayed = reader.GetInt32(3);
 
-            string ageGroup = isAdult ? "Adult" : "Under 18";
+            // is_adult is NULL when the survey was skipped
+            string ageGroup = reader.IsDBNull(1) ? "Not given"
+                            : reader.GetInt32(1) == 1 ? "Adult"
+                            : "Under 18";
             int minutes = timePlayed / 60;
             int seconds = timePlayed % 60;
 
@@ -349,11 +374,11 @@ public class DatabaseService
                                 FROM game_data d
                                 LEFT JOIN visitors v ON v.session_id = d.session_id
                                 WHERE d.game_id = $gameId
-                                ORDER BY d.score DESC
-                                LIMIT $top;
-                          
+                                ORDER BY d.score DESC, d.started_at DESC
+                                LIMIT $limit;
                           """;
-        cmd.Parameters.AddWithValue("$game_id", gameId);
+        // These names must match the $names in the SQL exactly
+        cmd.Parameters.AddWithValue("$gameId", gameId);
         cmd.Parameters.AddWithValue("$limit", limit);
 
         using var reader = cmd.ExecuteReader();
