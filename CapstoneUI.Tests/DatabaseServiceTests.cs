@@ -1,4 +1,4 @@
-﻿using Capstone_UI.Models;
+using Capstone_UI.Models;
 using Capstone_UI.Services;
 using Microsoft.Data.Sqlite;
 
@@ -534,4 +534,116 @@ public sealed class DatabaseServiceTests : IDisposable
         Assert.AreEqual(1, leaderboard.Count);
         Assert.AreEqual(AnonymousName, leaderboard[0].Username);
     }
+
+    [TestMethod]
+    public void SetLeaderboardEntryHidden_RemovesEntryFromPublicLeaderboard()
+    {
+        _db.EnsureGame(1, "Test Game");
+        SavePlay(1, "Alice", score: 100);
+
+        var entry = _db.GetLeaderboard(1)[0];
+        _db.SetLeaderboardEntryHidden(entry.GameDataId, true);
+
+        Assert.AreEqual(0, _db.GetLeaderboard(1).Count);
+        Assert.AreEqual(1L, CountRows("game_data"));
+    }
+
+    [TestMethod]
+    public void GetLeaderboardForManagement_IncludesHiddenEntries()
+    {
+        _db.EnsureGame(1, "Test Game");
+        SavePlay(1, "Alice", score: 100);
+
+        var entry = _db.GetLeaderboard(1)[0];
+        _db.SetLeaderboardEntryHidden(entry.GameDataId, true);
+
+        var managementEntries = _db.GetLeaderboardForManagement(1);
+
+        Assert.AreEqual(1, managementEntries.Count);
+        Assert.IsTrue(managementEntries[0].IsHidden);
+        Assert.AreEqual("Alice", managementEntries[0].Username);
+    }
+
+    [TestMethod]
+    public void RestoreLeaderboardEntry_ReturnsEntryToPublicLeaderboard()
+    {
+        _db.EnsureGame(1, "Test Game");
+        SavePlay(1, "Alice", score: 100);
+
+        var entry = _db.GetLeaderboard(1)[0];
+        _db.SetLeaderboardEntryHidden(entry.GameDataId, true);
+        _db.SetLeaderboardEntryHidden(entry.GameDataId, false);
+
+        Assert.AreEqual(1, _db.GetLeaderboard(1).Count);
+    }
+
+    [TestMethod]
+    public void RealAnalytics_UsesStoredGameplayRows()
+    {
+        _db.EnsureGame(1, "Water Game", "Water Safety");
+
+        int firstSession = _db.CreateSession(Start, true);
+        _db.InsertVisitor(firstSession, "Alice");
+        _db.InsertGameData(
+            firstSession,
+            1,
+            PlayOutcome.Completed,
+            100,
+            Start,
+            Start.AddSeconds(120));
+
+        int secondSession = _db.CreateSession(Start.AddMinutes(10), false);
+        _db.InsertVisitor(secondSession, "Bob");
+        _db.InsertGameData(
+            secondSession,
+            1,
+            PlayOutcome.EarlyExit,
+            50,
+            Start.AddMinutes(10),
+            Start.AddMinutes(11));
+
+        DateTime periodStart = new(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc);
+        DateTime periodEnd = new(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+
+        DashboardSummary dashboard = _db.GetDashboardSummary(periodStart, periodEnd);
+        Assert.AreEqual(2, dashboard.TotalSessions);
+        Assert.AreEqual("Water Game", dashboard.MostPopularGame);
+        Assert.AreEqual(90.0, dashboard.AveragePlaytimeSeconds, 0.001);
+        Assert.AreEqual(0.5, dashboard.CompletionRate, 0.001);
+
+        var popularity = _db.GetGamePopularity(periodStart, periodEnd);
+        Assert.AreEqual(1, popularity.Count);
+        Assert.AreEqual(2, popularity[0].SessionCount);
+
+        var categories = _db.GetCategoryUsage(periodStart, periodEnd);
+        var waterSafety = categories.Single(item => item.CategoryName == "Water Safety");
+        Assert.AreEqual(2, waterSafety.SessionCount);
+        StringAssert.Contains(waterSafety.GamesDisplay, "Water Game");
+
+        GameDetailSummary details = _db.GetGameDetails(
+            1,
+            "Water Game",
+            periodStart,
+            periodEnd);
+
+        Assert.AreEqual(2, details.TotalSessions);
+        Assert.AreEqual(1, details.Completed);
+        Assert.AreEqual(1, details.Abandoned);
+        Assert.AreEqual(0.5, details.CompletionRate, 0.001);
+        Assert.AreEqual(100, details.BestScore);
+    }
+
+
+    [TestMethod]
+    public void GetGameIdByName_ReusesHistoricalGameIgnoringCase()
+    {
+        int originalId = _db.InsertGame(
+            "Boat Safety",
+            "Water Safety");
+
+        int? reusedId = _db.GetGameIdByName("boat safety");
+
+        Assert.AreEqual(originalId, reusedId);
+    }
+
 }

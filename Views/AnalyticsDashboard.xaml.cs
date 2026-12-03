@@ -18,6 +18,9 @@ namespace Capstone_UI
         {
             InitializeComponent();
 
+            // Keep database game metadata in sync before analytics queries run.
+            GameSelection.SyncGamesWithDatabase();
+
             UpdatePeriodButtonStyles();
             LoadDashboard();
         }
@@ -28,7 +31,7 @@ namespace Capstone_UI
             DateTime endDate = GetPeriodEnd();
 
             DashboardSummary summary =
-                MockAnalyticsService.GetDashboardSummary(
+                App.Db.GetDashboardSummary(
                     startDate,
                     endDate);
 
@@ -45,7 +48,7 @@ namespace Capstone_UI
                 summary.CompletionRateDisplay;
 
             ActivityChart.ItemsSource =
-                MockAnalyticsService.GetActivityData(
+                App.Db.GetActivityData(
                     _selectedPeriod,
                     _referenceDate);
 

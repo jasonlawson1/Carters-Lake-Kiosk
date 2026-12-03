@@ -9,14 +9,18 @@ namespace Capstone_UI
     {
         public GameDetailPage(
             int gameId,
-            string gameName)
+            string gameName,
+            System.DateTime startDate,
+            System.DateTime endDate)
         {
             InitializeComponent();
 
             GameDetailSummary details =
-                MockAnalyticsService.GetGameDetails(
+                App.Db.GetGameDetails(
                     gameId,
-                    gameName);
+                    gameName,
+                    startDate,
+                    endDate);
 
             GameNameText.Text =
                 details.GameName;

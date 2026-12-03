@@ -1,10 +1,11 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Windows.Media;
 using Microsoft.Data.Sqlite;
 using System.Collections.Generic;
 using Capstone_UI.Models;
 using System.Globalization;
+using System.Linq;
 
 namespace Capstone_UI.Services;
 
@@ -86,7 +87,8 @@ public class DatabaseService
                 score        INTEGER,                                  -- NULL if the game has no scoreboard
                 started_at   TEXT    NOT NULL,                         -- UTC
                 ended_at     TEXT    NOT NULL,                         -- UTC
-                time_played  INTEGER NOT NULL                          -- seconds
+                time_played        INTEGER NOT NULL,                         -- seconds
+                leaderboard_hidden INTEGER NOT NULL DEFAULT 0 CHECK (leaderboard_hidden IN (0, 1))
             );
 
             CREATE TABLE IF NOT EXISTS game_errors (
@@ -103,6 +105,8 @@ public class DatabaseService
             """;
         cmd.ExecuteNonQuery();
 
+        EnsureLeaderboardModerationColumn(conn);
+
         // One-time cleanup: before games could report scores, every play was saved with a placeholder score of 0.
         // Clear those so they show "Good Job!" instead of 0. user_version marks that this has already run.
         cmd.CommandText = "PRAGMA user_version;";
@@ -114,6 +118,37 @@ public class DatabaseService
                               """;
             cmd.ExecuteNonQuery();
         }
+    }
+
+
+    private static void EnsureLeaderboardModerationColumn(SqliteConnection conn)
+    {
+        using var check = conn.CreateCommand();
+        check.CommandText = "PRAGMA table_info(game_data);";
+
+        bool hasColumn = false;
+        using (var reader = check.ExecuteReader())
+        {
+            while (reader.Read())
+            {
+                if (reader.GetString(1).Equals("leaderboard_hidden", StringComparison.OrdinalIgnoreCase))
+                {
+                    hasColumn = true;
+                    break;
+                }
+            }
+        }
+
+        if (hasColumn)
+            return;
+
+        using var alter = conn.CreateCommand();
+        alter.CommandText = """
+                            ALTER TABLE game_data
+                            ADD COLUMN leaderboard_hidden INTEGER NOT NULL DEFAULT 0
+                            CHECK (leaderboard_hidden IN (0, 1));
+                            """;
+        alter.ExecuteNonQuery();
     }
 
     //saves one play. time_played is worked out from the start and end times.
@@ -152,14 +187,46 @@ public class DatabaseService
  
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
-                          INSERT OR IGNORE INTO games (id, name, is_enabled, educational_category)
-                          VALUES ($id, $name, 1, $category);
+                          INSERT INTO games (id, name, is_enabled, educational_category)
+                          VALUES ($id, $name, 1, $category)
+                          ON CONFLICT(id) DO UPDATE SET
+                              name = excluded.name,
+                              educational_category = COALESCE(excluded.educational_category, games.educational_category);
                           """;
         cmd.Parameters.AddWithValue("$id", id);
         cmd.Parameters.AddWithValue("$name", name);
         cmd.Parameters.AddWithValue("$category", (object?)category ?? DBNull.Value);
  
         cmd.ExecuteNonQuery();
+    }
+
+
+    // Returns the oldest database ID for a game title, ignoring case.
+    // Used when a Ranger re-adds a previously removed game so its historical analytics
+    // can stay connected to the same game identity.
+    public int? GetGameIdByName(string name)
+    {
+        using var conn = new SqliteConnection(_connectionString);
+        conn.Open();
+
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+                          SELECT id
+                          FROM games
+                          WHERE name = $name COLLATE NOCASE
+                          ORDER BY id
+                          LIMIT 1;
+                          """;
+        cmd.Parameters.AddWithValue("$name", name);
+
+        object? result = cmd.ExecuteScalar();
+
+        if (result == null || result == DBNull.Value)
+        {
+            return null;
+        }
+
+        return Convert.ToInt32(result);
     }
 
 
@@ -364,20 +431,19 @@ public class DatabaseService
         using var conn = new SqliteConnection(_connectionString);
         conn.Open();
 
-        // Highest score first (plays without a score sort last); ties fall back to most recent play
+        // Public leaderboard: hidden entries stay in game_data for analytics but are not shown here.
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
-                          SELECT COALESCE(v.name, 'Anonymous') AS player,
-                                d.score,
-                                d.time_played,
-                                d.started_at
-                                FROM game_data d
-                                LEFT JOIN visitors v ON v.session_id = d.session_id
-                                WHERE d.game_id = $gameId
-                                ORDER BY d.score DESC, d.started_at DESC
-                                LIMIT $limit;
+                          SELECT d.id,
+                                 COALESCE(v.name, 'Anonymous') AS player,
+                                 d.score
+                          FROM game_data d
+                          LEFT JOIN visitors v ON v.session_id = d.session_id
+                          WHERE d.game_id = $gameId
+                            AND d.leaderboard_hidden = 0
+                          ORDER BY d.score IS NULL, d.score DESC, d.started_at DESC
+                          LIMIT $limit;
                           """;
-        // These names must match the $names in the SQL exactly
         cmd.Parameters.AddWithValue("$gameId", gameId);
         cmd.Parameters.AddWithValue("$limit", limit);
 
@@ -387,15 +453,71 @@ public class DatabaseService
         {
             leaderboard.Add(new LeaderboardEntry
             {
+                GameDataId = reader.GetInt32(0),
                 Rank = leaderboard.Count + 1,
-                Username = reader.GetString(0),
-                Score = reader.IsDBNull(1) ? null : reader.GetInt32(1)
+                Username = reader.GetString(1),
+                Score = reader.IsDBNull(2) ? null : reader.GetInt32(2),
+                IsHidden = false
             });
         }
 
         return leaderboard;
     }
-    
+
+    public List<LeaderboardEntry> GetLeaderboardForManagement(int gameId, int limit = 100)
+    {
+        List<LeaderboardEntry> entries = new List<LeaderboardEntry>();
+
+        using var conn = new SqliteConnection(_connectionString);
+        conn.Open();
+
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+                          SELECT d.id,
+                                 COALESCE(v.name, 'Anonymous') AS player,
+                                 d.score,
+                                 d.leaderboard_hidden
+                          FROM game_data d
+                          LEFT JOIN visitors v ON v.session_id = d.session_id
+                          WHERE d.game_id = $gameId
+                          ORDER BY d.score IS NULL, d.score DESC, d.started_at DESC
+                          LIMIT $limit;
+                          """;
+        cmd.Parameters.AddWithValue("$gameId", gameId);
+        cmd.Parameters.AddWithValue("$limit", limit);
+
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+        {
+            entries.Add(new LeaderboardEntry
+            {
+                GameDataId = reader.GetInt32(0),
+                Username = reader.GetString(1),
+                Score = reader.IsDBNull(2) ? null : reader.GetInt32(2),
+                IsHidden = reader.GetInt32(3) == 1
+            });
+        }
+
+        return entries;
+    }
+
+    public void SetLeaderboardEntryHidden(int gameDataId, bool hidden)
+    {
+        using var conn = new SqliteConnection(_connectionString);
+        conn.Open();
+
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+                          UPDATE game_data
+                          SET leaderboard_hidden = $hidden
+                          WHERE id = $id;
+                          """;
+        cmd.Parameters.AddWithValue("$hidden", hidden ? 1 : 0);
+        cmd.Parameters.AddWithValue("$id", gameDataId);
+
+        cmd.ExecuteNonQuery();
+    }
+
     //records one problem with a game. errorType should be one of the GameErrorType constants.
     public void LogGameError(int gameId, string errorType, string? details)
     {
@@ -485,5 +607,421 @@ public class DatabaseService
         cmd.ExecuteNonQuery();
     }
 
+
+
+    public DashboardSummary GetDashboardSummary(DateTime startDate, DateTime endDate)
+    {
+        string startUtc = ToDbTime(startDate);
+        string endUtc = ToDbTime(endDate);
+
+        using var conn = new SqliteConnection(_connectionString);
+        conn.Open();
+
+        using var summaryCmd = conn.CreateCommand();
+        summaryCmd.CommandText = """
+            SELECT COUNT(*),
+                   COALESCE(AVG(time_played), 0),
+                   COALESCE(SUM(CASE WHEN outcome = 'completed' THEN 1 ELSE 0 END), 0)
+            FROM game_data
+            WHERE started_at >= $startUtc
+              AND started_at < $endUtc;
+            """;
+        summaryCmd.Parameters.AddWithValue("$startUtc", startUtc);
+        summaryCmd.Parameters.AddWithValue("$endUtc", endUtc);
+
+        int totalSessions;
+        double averagePlaytime;
+        int completedSessions;
+
+        using (var reader = summaryCmd.ExecuteReader())
+        {
+            reader.Read();
+            totalSessions = reader.GetInt32(0);
+            averagePlaytime = reader.GetDouble(1);
+            completedSessions = reader.GetInt32(2);
+        }
+
+        using var popularCmd = conn.CreateCommand();
+        popularCmd.CommandText = """
+            SELECT g.name
+            FROM game_data d
+            JOIN games g ON g.id = d.game_id
+            WHERE d.started_at >= $startUtc
+              AND d.started_at < $endUtc
+            GROUP BY g.name COLLATE NOCASE
+            ORDER BY COUNT(d.id) DESC, g.name ASC
+            LIMIT 1;
+            """;
+        popularCmd.Parameters.AddWithValue("$startUtc", startUtc);
+        popularCmd.Parameters.AddWithValue("$endUtc", endUtc);
+
+        string mostPopularGame = popularCmd.ExecuteScalar() as string ?? "No sessions";
+
+        return new DashboardSummary
+        {
+            TotalSessions = totalSessions,
+            MostPopularGame = mostPopularGame,
+            AveragePlaytimeSeconds = averagePlaytime,
+            CompletionRate = totalSessions == 0
+                ? 0
+                : completedSessions / (double)totalSessions
+        };
+    }
+
+    public List<ActivityPoint> GetActivityData(string period, DateTime referenceDate)
+    {
+        DateTime startDate;
+        DateTime endDate;
+        var points = new List<ActivityPoint>();
+
+        if (period == "Day")
+        {
+            startDate = referenceDate.Date;
+            endDate = startDate.AddDays(1);
+
+            for (int hour = 0; hour < 24; hour++)
+            {
+                points.Add(new ActivityPoint
+                {
+                    Label = new DateTime(2000, 1, 1, hour, 0, 0).ToString("h tt"),
+                    SessionCount = 0
+                });
+            }
+        }
+        else if (period == "Week")
+        {
+            int dayOffset = ((int)referenceDate.DayOfWeek + 6) % 7;
+            startDate = referenceDate.Date.AddDays(-dayOffset);
+            endDate = startDate.AddDays(7);
+
+            for (int day = 0; day < 7; day++)
+            {
+                points.Add(new ActivityPoint
+                {
+                    Label = startDate.AddDays(day).ToString("ddd"),
+                    SessionCount = 0
+                });
+            }
+        }
+        else if (period == "Quarter")
+        {
+            int quarterStartMonth = ((referenceDate.Month - 1) / 3) * 3 + 1;
+            startDate = new DateTime(referenceDate.Year, quarterStartMonth, 1);
+            endDate = startDate.AddMonths(3);
+            int weekCount = (int)Math.Ceiling((endDate - startDate).TotalDays / 7.0);
+
+            for (int week = 0; week < weekCount; week++)
+            {
+                points.Add(new ActivityPoint
+                {
+                    Label = $"W{week + 1}",
+                    SessionCount = 0
+                });
+            }
+        }
+        else if (period == "Year")
+        {
+            startDate = new DateTime(referenceDate.Year, 1, 1);
+            endDate = startDate.AddYears(1);
+
+            for (int month = 1; month <= 12; month++)
+            {
+                points.Add(new ActivityPoint
+                {
+                    Label = new DateTime(referenceDate.Year, month, 1).ToString("MMM"),
+                    SessionCount = 0
+                });
+            }
+        }
+        else
+        {
+            startDate = new DateTime(referenceDate.Year, referenceDate.Month, 1);
+            endDate = startDate.AddMonths(1);
+            int daysInMonth = DateTime.DaysInMonth(referenceDate.Year, referenceDate.Month);
+
+            for (int day = 1; day <= daysInMonth; day++)
+            {
+                points.Add(new ActivityPoint
+                {
+                    Label = day.ToString(),
+                    SessionCount = 0
+                });
+            }
+        }
+
+        using var conn = new SqliteConnection(_connectionString);
+        conn.Open();
+
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT started_at
+            FROM game_data
+            WHERE started_at >= $startUtc
+              AND started_at < $endUtc;
+            """;
+        cmd.Parameters.AddWithValue("$startUtc", ToDbTime(startDate));
+        cmd.Parameters.AddWithValue("$endUtc", ToDbTime(endDate));
+
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+        {
+            DateTime localTime = DateTime.Parse(
+                reader.GetString(0),
+                null,
+                DateTimeStyles.RoundtripKind).ToLocalTime();
+
+            int index;
+
+            if (period == "Day")
+            {
+                index = localTime.Hour;
+            }
+            else if (period == "Week")
+            {
+                index = (localTime.Date - startDate.Date).Days;
+            }
+            else if (period == "Quarter")
+            {
+                index = (int)((localTime.Date - startDate.Date).TotalDays / 7);
+            }
+            else if (period == "Year")
+            {
+                index = localTime.Month - 1;
+            }
+            else
+            {
+                index = localTime.Day - 1;
+            }
+
+            if (index >= 0 && index < points.Count)
+            {
+                points[index].SessionCount++;
+            }
+        }
+
+        SetActivityBarHeights(points);
+        return points;
+    }
+
+    public List<GamePopularityItem> GetGamePopularity(DateTime startDate, DateTime endDate)
+    {
+        var items = new List<GamePopularityItem>();
+
+        using var conn = new SqliteConnection(_connectionString);
+        conn.Open();
+
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT MIN(g.id) AS canonical_id,
+                   g.name,
+                   MAX(g.is_enabled) AS is_enabled,
+                   COUNT(d.id) AS session_count
+            FROM games g
+            LEFT JOIN game_data d
+              ON d.game_id = g.id
+             AND d.started_at >= $startUtc
+             AND d.started_at < $endUtc
+            GROUP BY g.name COLLATE NOCASE
+            ORDER BY session_count DESC, g.name ASC;
+            """;
+        cmd.Parameters.AddWithValue("$startUtc", ToDbTime(startDate));
+        cmd.Parameters.AddWithValue("$endUtc", ToDbTime(endDate));
+
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+        {
+            items.Add(new GamePopularityItem
+            {
+                GameId = reader.GetInt32(0),
+                GameName = reader.GetString(1),
+                IsEnabled = reader.GetInt32(2) == 1,
+                SessionCount = reader.GetInt32(3)
+            });
+        }
+
+        SetPopularityBarWidths(items);
+        return items;
+    }
+
+    public List<CategoryUsageItem> GetCategoryUsage(DateTime startDate, DateTime endDate)
+    {
+        string[] categoryNames =
+        {
+            "Corps Mission",
+            "Cultural/Historical",
+            "Environmental",
+            "General Safety",
+            "Project Tour",
+            "Water Safety"
+        };
+
+        var items = new Dictionary<string, CategoryUsageItem>(StringComparer.OrdinalIgnoreCase);
+        foreach (string category in categoryNames)
+        {
+            items[category] = new CategoryUsageItem
+            {
+                CategoryName = category,
+                SessionCount = 0
+            };
+        }
+
+        using var conn = new SqliteConnection(_connectionString);
+        conn.Open();
+
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT g.educational_category,
+                   g.name,
+                   COUNT(d.id) AS session_count
+            FROM games g
+            LEFT JOIN game_data d
+              ON d.game_id = g.id
+             AND d.started_at >= $startUtc
+             AND d.started_at < $endUtc
+            WHERE g.educational_category IS NOT NULL
+            GROUP BY g.educational_category, g.name COLLATE NOCASE
+            ORDER BY g.educational_category, session_count DESC, g.name ASC;
+            """;
+        cmd.Parameters.AddWithValue("$startUtc", ToDbTime(startDate));
+        cmd.Parameters.AddWithValue("$endUtc", ToDbTime(endDate));
+
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+        {
+            string category = reader.GetString(0);
+            if (!items.TryGetValue(category, out CategoryUsageItem? item))
+            {
+                continue;
+            }
+
+            string gameName = reader.GetString(1);
+            int sessionCount = reader.GetInt32(2);
+
+            item.SessionCount += sessionCount;
+            item.Games.Add($"{gameName} ({sessionCount} sessions)");
+        }
+
+        var result = new List<CategoryUsageItem>();
+        foreach (string category in categoryNames)
+        {
+            result.Add(items[category]);
+        }
+
+        SetCategoryBarWidths(result);
+        return result;
+    }
+
+    public GameDetailSummary GetGameDetails(
+        int gameId,
+        string gameName,
+        DateTime startDate,
+        DateTime endDate)
+    {
+        using var conn = new SqliteConnection(_connectionString);
+        conn.Open();
+
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT COUNT(*),
+                   COALESCE(AVG(time_played), 0),
+                   COALESCE(SUM(CASE WHEN outcome = 'completed' THEN 1 ELSE 0 END), 0),
+                   COALESCE(SUM(CASE WHEN outcome = 'early_exit' THEN 1 ELSE 0 END), 0),
+                   COALESCE(SUM(CASE WHEN outcome = 'timeout' THEN 1 ELSE 0 END), 0),
+                   MAX(score)
+            FROM game_data d
+            JOIN games g ON g.id = d.game_id
+            WHERE g.name = $gameName COLLATE NOCASE
+              AND d.started_at >= $startUtc
+              AND d.started_at < $endUtc;
+            """;
+        cmd.Parameters.AddWithValue("$gameName", gameName);
+        cmd.Parameters.AddWithValue("$startUtc", ToDbTime(startDate));
+        cmd.Parameters.AddWithValue("$endUtc", ToDbTime(endDate));
+
+        int totalSessions;
+        double averagePlaytime;
+        int completed;
+        int abandoned;
+        int timeout;
+        int? bestScore;
+
+        using (var reader = cmd.ExecuteReader())
+        {
+            reader.Read();
+            totalSessions = reader.GetInt32(0);
+            averagePlaytime = reader.GetDouble(1);
+            completed = reader.GetInt32(2);
+            abandoned = reader.GetInt32(3);
+            timeout = reader.GetInt32(4);
+            bestScore = reader.IsDBNull(5) ? null : reader.GetInt32(5);
+        }
+
+        using var errorCmd = conn.CreateCommand();
+        errorCmd.CommandText = """
+            SELECT COUNT(*)
+            FROM game_errors e
+            JOIN games g ON g.id = e.game_id
+            WHERE g.name = $gameName COLLATE NOCASE
+              AND e.occurred_at >= $startUtc
+              AND e.occurred_at < $endUtc;
+            """;
+        errorCmd.Parameters.AddWithValue("$gameName", gameName);
+        errorCmd.Parameters.AddWithValue("$startUtc", ToDbTime(startDate));
+        errorCmd.Parameters.AddWithValue("$endUtc", ToDbTime(endDate));
+        int technicalIssues = Convert.ToInt32(errorCmd.ExecuteScalar());
+
+        return new GameDetailSummary
+        {
+            GameId = gameId,
+            GameName = gameName,
+            TotalSessions = totalSessions,
+            AveragePlaytimeSeconds = averagePlaytime,
+            CompletionRate = totalSessions == 0
+                ? 0
+                : completed / (double)totalSessions,
+            BestScore = bestScore,
+            Completed = completed,
+            Abandoned = abandoned,
+            Timeout = timeout,
+            TechnicalIssues = technicalIssues,
+            OtherExits = 0
+        };
+    }
+
+    private static void SetActivityBarHeights(List<ActivityPoint> points)
+    {
+        int maxSessions = Math.Max(1, points.Count == 0 ? 0 : points.Max(point => point.SessionCount));
+
+        foreach (ActivityPoint point in points)
+        {
+            point.BarHeight = point.SessionCount == 0
+                ? 4
+                : Math.Max(8, point.SessionCount / (double)maxSessions * 165);
+        }
+    }
+
+    private static void SetPopularityBarWidths(List<GamePopularityItem> items)
+    {
+        int maxSessions = Math.Max(1, items.Count == 0 ? 0 : items.Max(item => item.SessionCount));
+
+        foreach (GamePopularityItem item in items)
+        {
+            item.BarWidth = item.SessionCount == 0
+                ? 4
+                : Math.Max(12, item.SessionCount / (double)maxSessions * 500);
+        }
+    }
+
+    private static void SetCategoryBarWidths(List<CategoryUsageItem> items)
+    {
+        int maxSessions = Math.Max(1, items.Count == 0 ? 0 : items.Max(item => item.SessionCount));
+
+        foreach (CategoryUsageItem item in items)
+        {
+            item.BarWidth = item.SessionCount == 0
+                ? 4
+                : Math.Max(12, item.SessionCount / (double)maxSessions * 500);
+        }
+    }
 
 }
