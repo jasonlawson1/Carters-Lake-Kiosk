@@ -10,8 +10,7 @@
         <SolidColorBrush x:Key="AccentGold" Color="#C7A441" />
         <SolidColorBrush x:Key="ExitRed" Color="#A6192E" />
 
-        <Style x:Key="TouchCalendarDayButtonStyle"
-               TargetType="{x:Type CalendarDayButton}">
+        <Style x:Key="TouchCalendarDayButtonStyle" TargetType="{x:Type CalendarDayButton}">
             <Setter Property="FontSize" Value="20" />
             <Setter Property="MinWidth" Value="54" />
             <Setter Property="MinHeight" Value="48" />
@@ -20,34 +19,28 @@
             <Setter Property="VerticalContentAlignment" Value="Center" />
         </Style>
 
-        <Style x:Key="TouchCalendarButtonStyle"
-               TargetType="{x:Type CalendarButton}">
+        <Style x:Key="TouchCalendarButtonStyle" TargetType="{x:Type CalendarButton}">
             <Setter Property="FontSize" Value="19" />
             <Setter Property="MinWidth" Value="82" />
             <Setter Property="MinHeight" Value="54" />
             <Setter Property="Margin" Value="3" />
         </Style>
 
-        <Style x:Key="TouchCalendarStyle"
-               TargetType="{x:Type Calendar}">
+        <Style x:Key="TouchCalendarStyle" TargetType="{x:Type Calendar}">
             <Setter Property="FontSize" Value="20" />
             <Setter Property="MinWidth" Value="480" />
             <Setter Property="MinHeight" Value="410" />
-            <Setter Property="CalendarDayButtonStyle"
-                    Value="{StaticResource TouchCalendarDayButtonStyle}" />
-            <Setter Property="CalendarButtonStyle"
-                    Value="{StaticResource TouchCalendarButtonStyle}" />
+            <Setter Property="CalendarDayButtonStyle" Value="{StaticResource TouchCalendarDayButtonStyle}" />
+            <Setter Property="CalendarButtonStyle" Value="{StaticResource TouchCalendarButtonStyle}" />
         </Style>
 
-        <Style x:Key="TouchDatePickerStyle"
-               TargetType="{x:Type DatePicker}">
+        <Style x:Key="TouchDatePickerStyle" TargetType="{x:Type DatePicker}">
             <Setter Property="Height" Value="66" />
             <Setter Property="FontSize" Value="21" />
             <Setter Property="Padding" Value="14,9" />
             <Setter Property="HorizontalAlignment" Value="Stretch" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
-            <Setter Property="CalendarStyle"
-                    Value="{StaticResource TouchCalendarStyle}" />
+            <Setter Property="CalendarStyle" Value="{StaticResource TouchCalendarStyle}" />
         </Style>
 
         <Style x:Key="ActionButtonStyle" TargetType="Button">
@@ -56,6 +49,7 @@
             <Setter Property="FontWeight" Value="Bold" />
             <Setter Property="FontSize" Value="17" />
             <Setter Property="Padding" Value="18,13" />
+            <Setter Property="Cursor" Value="Hand" />
         </Style>
     </Page.Resources>
 
@@ -66,30 +60,13 @@
         </Grid.RowDefinitions>
 
         <StackPanel>
-            <TextBlock
-                Text="System &amp; Data"
-                FontSize="30"
-                FontWeight="Bold"
-                Foreground="{StaticResource ForestGreen}" />
-
-            <TextBlock
-                Text="Export reporting data and manage stored visitor information."
-                FontSize="14"
-                Margin="0,4,0,18" />
+            <TextBlock Text="System &amp; Data" FontSize="30" FontWeight="Bold" Foreground="{StaticResource ForestGreen}" />
+            <TextBlock Text="Review reporting data and manage stored visitor information." FontSize="14" Margin="0,4,0,18" />
         </StackPanel>
 
-        <ScrollViewer
-            Grid.Row="1"
-            VerticalScrollBarVisibility="Auto">
-
+        <ScrollViewer x:Name="MainSystemDataView" Grid.Row="1" VerticalScrollBarVisibility="Auto">
             <StackPanel>
-                <Border
-                    Background="White"
-                    BorderBrush="{StaticResource AccentGold}"
-                    BorderThickness="1"
-                    Padding="18"
-                    Margin="0,0,0,14">
-
+                <Border Background="White" BorderBrush="{StaticResource AccentGold}" BorderThickness="1" Padding="18" Margin="0,0,0,14">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -97,22 +74,9 @@
                         </Grid.ColumnDefinitions>
 
                         <StackPanel>
-                            <TextBlock
-                                Text="Export Gameplay Data"
-                                FontSize="20"
-                                FontWeight="Bold"
-                                Foreground="{StaticResource ForestGreen}" />
-
-                            <TextBlock
-                                Text="Create an Excel-compatible CSV for the selected reporting period."
-                                TextWrapping="Wrap"
-                                Margin="0,6,20,0" />
-
-                            <TextBlock
-                                Text="The export contains anonymized gameplay sessions, timestamps, duration, outcome, score where available, category, and non-identifying age group. Visitor names are never exported."
-                                TextWrapping="Wrap"
-                                Foreground="#555555"
-                                Margin="0,6,20,0" />
+                            <TextBlock Text="Gameplay CSV" FontSize="20" FontWeight="Bold" Foreground="{StaticResource ForestGreen}" />
+                            <TextBlock Text="View anonymized gameplay data for the selected reporting period before deciding whether to download it." TextWrapping="Wrap" Margin="0,6,20,0" />
+                            <TextBlock Text="The view includes gameplay sessions, timestamps, duration, outcome, score where available, category, and non-identifying age group. Visitor names are never shown or exported." TextWrapping="Wrap" Foreground="#555555" Margin="0,6,20,0" />
                         </StackPanel>
 
                         <StackPanel Grid.Column="1" Margin="12,0,0,0">
@@ -123,22 +87,17 @@
                             <DatePicker x:Name="EndDatePicker" Style="{StaticResource TouchDatePickerStyle}" Margin="0,8,0,20" />
 
                             <Button
-                                x:Name="ExportCsvButton"
-                                Content="Export CSV"
+                                x:Name="ViewCsvButton"
+                                Content="View CSV"
                                 Style="{StaticResource ActionButtonStyle}"
                                 Height="58"
-                                Click="ExportCsvButton_Click"
-                                ToolTip="Export anonymized gameplay data to a CSV file." />
+                                Click="ViewCsvButton_Click"
+                                ToolTip="View anonymized gameplay data before downloading." />
                         </StackPanel>
                     </Grid>
                 </Border>
 
-                <Border
-                    Background="White"
-                    BorderBrush="{StaticResource AccentGold}"
-                    BorderThickness="1"
-                    Padding="18">
-
+                <Border Background="White" BorderBrush="{StaticResource AccentGold}" BorderThickness="1" Padding="18">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -146,22 +105,9 @@
                         </Grid.ColumnDefinitions>
 
                         <StackPanel>
-                            <TextBlock
-                                Text="Privacy &amp; Retention"
-                                FontSize="20"
-                                FontWeight="Bold"
-                                Foreground="{StaticResource ForestGreen}" />
-
-                            <TextBlock
-                                Text="Identifying visitor information is retained for a maximum of two months. Anonymous gameplay session history is retained for up to three years."
-                                TextWrapping="Wrap"
-                                Margin="0,6,20,0" />
-
-                            <TextBlock
-                                Text="Clearing personal data will preserve gameplay session analytics while removing identifying visitor information."
-                                TextWrapping="Wrap"
-                                Foreground="#555555"
-                                Margin="0,6,20,0" />
+                            <TextBlock Text="Privacy &amp; Retention" FontSize="20" FontWeight="Bold" Foreground="{StaticResource ForestGreen}" />
+                            <TextBlock Text="Identifying visitor information is retained for a maximum of two months. Anonymous gameplay session history is retained for up to three years." TextWrapping="Wrap" Margin="0,6,20,0" />
+                            <TextBlock Text="Clearing personal data will preserve gameplay session analytics while removing identifying visitor information." TextWrapping="Wrap" Foreground="#555555" Margin="0,6,20,0" />
                         </StackPanel>
 
                         <Button
@@ -175,6 +121,84 @@
                 </Border>
             </StackPanel>
         </ScrollViewer>
+
+        <Grid x:Name="CsvPreviewView" Grid.Row="1" Visibility="Collapsed">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <Border Background="White" BorderBrush="{StaticResource AccentGold}" BorderThickness="1" Padding="16" Margin="0,0,0,12">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel>
+                        <TextBlock Text="CSV Preview" FontSize="24" FontWeight="Bold" Foreground="{StaticResource ForestGreen}" />
+                        <TextBlock x:Name="CsvPreviewStatusText" Text="No CSV data loaded." FontSize="14" Foreground="#555555" Margin="0,4,0,0" />
+                    </StackPanel>
+
+                    <TextBlock Grid.Column="1" Text="Visitor names are excluded" FontWeight="SemiBold" Foreground="{StaticResource ForestGreen}" VerticalAlignment="Center" Margin="20,0,0,0" />
+                </Grid>
+            </Border>
+
+            <DataGrid
+                x:Name="CsvPreviewGrid"
+                Grid.Row="1"
+                AutoGenerateColumns="False"
+                CanUserAddRows="False"
+                CanUserDeleteRows="False"
+                IsReadOnly="True"
+                RowHeight="50"
+                ColumnHeaderHeight="48"
+                FontSize="15"
+                BorderBrush="{StaticResource AccentGold}"
+                BorderThickness="1"
+                Background="White"
+                ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                ScrollViewer.VerticalScrollBarVisibility="Auto">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="Session ID" Binding="{Binding SessionId}" Width="95" />
+                    <DataGridTextColumn Header="Game" Binding="{Binding Game}" Width="180" />
+                    <DataGridTextColumn Header="Category" Binding="{Binding EducationalCategory}" Width="170" />
+                    <DataGridTextColumn Header="Started At" Binding="{Binding StartedAt}" Width="190" />
+                    <DataGridTextColumn Header="Ended At" Binding="{Binding EndedAt}" Width="190" />
+                    <DataGridTextColumn Header="Duration (sec)" Binding="{Binding DurationSeconds}" Width="125" />
+                    <DataGridTextColumn Header="Outcome" Binding="{Binding Outcome}" Width="120" />
+                    <DataGridTextColumn Header="Score" Binding="{Binding Score}" Width="100" />
+                    <DataGridTextColumn Header="Age Group" Binding="{Binding AgeGroup}" Width="120" />
+                </DataGrid.Columns>
+            </DataGrid>
+
+            <Grid Grid.Row="2" Margin="0,14,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <Button
+                    Grid.Column="1"
+                    Content="Back"
+                    Style="{StaticResource ActionButtonStyle}"
+                    Background="#666666"
+                    Height="58"
+                    MinWidth="150"
+                    Margin="0,0,12,0"
+                    Click="BackFromCsvPreviewButton_Click" />
+
+                <Button
+                    Grid.Column="2"
+                    x:Name="DownloadCsvButton"
+                    Content="Download CSV"
+                    Style="{StaticResource ActionButtonStyle}"
+                    Height="58"
+                    MinWidth="190"
+                    Click="DownloadCsvButton_Click" />
+            </Grid>
+        </Grid>
     </Grid>
 </Page>
-

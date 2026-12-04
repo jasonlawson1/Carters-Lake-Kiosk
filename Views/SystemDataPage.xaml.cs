@@ -1,6 +1,7 @@
 using Capstone_UI.Services;
 using Microsoft.Win32;
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Windows;
@@ -11,6 +12,9 @@ namespace Capstone_UI
     public partial class SystemDataPage : Page
     {
         private readonly SystemDataService _systemDataService = new();
+        private List<GameplayCsvRow> _currentPreviewRows = new();
+        private DateTime _previewStartDate;
+        private DateTime _previewEndDate;
 
         public SystemDataPage()
         {
@@ -30,45 +34,79 @@ namespace Capstone_UI
             }
         }
 
-        private void ExportCsvButton_Click(
+        private void ViewCsvButton_Click(
             object sender,
             RoutedEventArgs e)
         {
-            if (!StartDatePicker.SelectedDate.HasValue ||
-                !EndDatePicker.SelectedDate.HasValue)
+            if (!TryGetSelectedDateRange(
+                    out DateTime startDate,
+                    out DateTime endDate))
+            {
+                return;
+            }
+
+            try
+            {
+                _currentPreviewRows =
+                    _systemDataService.GetGameplayCsvRows(
+                        startDate,
+                        endDate.AddDays(1));
+
+                _previewStartDate = startDate;
+                _previewEndDate = endDate;
+
+                CsvPreviewGrid.ItemsSource = _currentPreviewRows;
+
+                CsvPreviewStatusText.Text =
+                    $"{startDate:MMM d, yyyy} through {endDate:MMM d, yyyy} | " +
+                    $"{_currentPreviewRows.Count} gameplay record(s)";
+
+                DownloadCsvButton.IsEnabled =
+                    _currentPreviewRows.Count > 0;
+
+                MainSystemDataView.Visibility = Visibility.Collapsed;
+                CsvPreviewView.Visibility = Visibility.Visible;
+            }
+            catch (Exception ex)
             {
                 MessageBox.Show(
-                    "Select both a start date and an end date.",
-                    "Export Gameplay Data",
+                    $"Could not load CSV data: {ex.Message}",
+                    "CSV Preview Error",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+            }
+        }
+
+        private void BackFromCsvPreviewButton_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            CsvPreviewView.Visibility = Visibility.Collapsed;
+            MainSystemDataView.Visibility = Visibility.Visible;
+        }
+
+        private void DownloadCsvButton_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            if (_currentPreviewRows.Count == 0)
+            {
+                MessageBox.Show(
+                    "There are no gameplay records in the current CSV view to download.",
+                    "Download CSV",
                     MessageBoxButton.OK,
                     MessageBoxImage.Information);
                 return;
             }
 
-            DateTime startDate =
-                StartDatePicker.SelectedDate.Value.Date;
-
-            DateTime endDate =
-                EndDatePicker.SelectedDate.Value.Date;
-
-            if (endDate < startDate)
-            {
-                MessageBox.Show(
-                    "The end date cannot be before the start date.",
-                    "Export Gameplay Data",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Warning);
-                return;
-            }
-
             var saveDialog = new SaveFileDialog
             {
-                Title = "Export Gameplay Data",
+                Title = "Download Gameplay CSV",
                 Filter = "CSV Files (*.csv)|*.csv",
                 DefaultExt = ".csv",
                 AddExtension = true,
                 FileName =
-                    $"CartersLake_Gameplay_{startDate:yyyyMMdd}_{endDate:yyyyMMdd}.csv"
+                    $"CartersLake_Gameplay_{_previewStartDate:yyyyMMdd}_{_previewEndDate:yyyyMMdd}.csv"
             };
 
             try
@@ -99,24 +137,60 @@ namespace Capstone_UI
             {
                 int exportedRows =
                     _systemDataService.ExportGameplayCsv(
-                        startDate,
-                        endDate.AddDays(1),
+                        _currentPreviewRows,
                         saveDialog.FileName);
 
                 MessageBox.Show(
-                    $"Export complete. {exportedRows} gameplay record(s) were written to:\n\n{saveDialog.FileName}",
-                    "Export Complete",
+                    $"Download complete. {exportedRows} gameplay record(s) were written to:\n\n{saveDialog.FileName}",
+                    "CSV Download Complete",
                     MessageBoxButton.OK,
                     MessageBoxImage.Information);
             }
             catch (Exception ex)
             {
                 MessageBox.Show(
-                    $"Could not export gameplay data: {ex.Message}",
-                    "Export Error",
+                    $"Could not download CSV data: {ex.Message}",
+                    "CSV Download Error",
                     MessageBoxButton.OK,
                     MessageBoxImage.Error);
             }
+        }
+
+        private bool TryGetSelectedDateRange(
+            out DateTime startDate,
+            out DateTime endDate)
+        {
+            startDate = default;
+            endDate = default;
+
+            if (!StartDatePicker.SelectedDate.HasValue ||
+                !EndDatePicker.SelectedDate.HasValue)
+            {
+                MessageBox.Show(
+                    "Select both a start date and an end date.",
+                    "View CSV",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+                return false;
+            }
+
+            startDate =
+                StartDatePicker.SelectedDate.Value.Date;
+
+            endDate =
+                EndDatePicker.SelectedDate.Value.Date;
+
+            if (endDate < startDate)
+            {
+                MessageBox.Show(
+                    "The end date cannot be before the start date.",
+                    "View CSV",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                return false;
+            }
+
+            return true;
         }
 
         private void ClearPersonalDataButton_Click(
