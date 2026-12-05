@@ -2,7 +2,7 @@
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
-using System.Text.Json.Serialization; // Make sure this namespace is included
+using System.Text.Json.Serialization;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
@@ -40,6 +40,13 @@ namespace Capstone_UI.Models
 
         public string ExecutablePath { get; set; }
 
+        private string _metadataCsvPath;
+        public string MetadataCsvPath
+        {
+            get => _metadataCsvPath;
+            set { _metadataCsvPath = value; OnPropertyChanged(nameof(MetadataCsvPath)); }
+        }
+
         private string _imagePath;
         public string ImagePath
         {
@@ -74,7 +81,7 @@ namespace Capstone_UI.Models
         }
 
         public bool HasScoreboard { get; set; }
-        
+
         private string _gameStatus = "Healthy";
         [JsonIgnore]   // calculated from game_errors on load, not saved to JSON
         public string GameStatus
@@ -91,12 +98,20 @@ namespace Capstone_UI.Models
             set { _lastReportDate = value; OnPropertyChanged(nameof(LastReportDate)); }
         }
 
-        // Ignore cache properties from JSON serialization
         [JsonIgnore]
         private string _cachedImagePath;
 
         [JsonIgnore]
         private ImageSource _cachedImageSource;
+
+        public void InvalidateImageCache()
+        {
+            _cachedImagePath = null;
+            _cachedImageSource = null;
+            OnPropertyChanged(nameof(ImagePath));
+            OnPropertyChanged(nameof(ImageList));
+            OnPropertyChanged(nameof(SafeImagePath));
+        }
 
         [JsonIgnore]
         public ImageSource SafeImagePath
@@ -105,30 +120,39 @@ namespace Capstone_UI.Models
             {
                 try
                 {
-                    string path = string.IsNullOrEmpty(ImagePath) ? "Images/DefaultGameMenu.png" : ImagePath;
-                    if (path.StartsWith("/")) path = path.Substring(1);
-                    string fullPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, path);
+                    string candidate = string.IsNullOrWhiteSpace(ImagePath)
+                        ? "/Images/DefaultGameMenu.png"
+                        : ImagePath.Trim();
 
-                    if (_cachedImagePath != fullPath || _cachedImageSource == null)
+                    string fullPath = ResolveExistingImagePath(candidate);
+
+                    if (string.IsNullOrEmpty(fullPath))
                     {
-                        if (File.Exists(fullPath))
-                        {
-                            var bitmap = new BitmapImage();
-                            bitmap.BeginInit();
-                            bitmap.CacheOption = BitmapCacheOption.OnLoad;
-                            bitmap.UriSource = new Uri(fullPath, UriKind.Absolute);
-                            bitmap.EndInit();
-                            bitmap.Freeze();
-
-                            _cachedImagePath = fullPath;
-                            _cachedImageSource = bitmap;
-                        }
-                        else
-                        {
-                            _cachedImageSource = null;
-                        }
+                        fullPath = ResolveExistingImagePath("/Images/DefaultGameMenu.png");
                     }
 
+                    if (string.IsNullOrEmpty(fullPath))
+                    {
+                        _cachedImagePath = null;
+                        _cachedImageSource = null;
+                        return null;
+                    }
+
+                    if (_cachedImagePath == fullPath && _cachedImageSource != null)
+                    {
+                        return _cachedImageSource;
+                    }
+
+                    var bitmap = new BitmapImage();
+                    bitmap.BeginInit();
+                    bitmap.UriSource = new Uri(fullPath, UriKind.Absolute);
+                    bitmap.CacheOption = BitmapCacheOption.OnLoad;
+                    bitmap.CreateOptions = BitmapCreateOptions.IgnoreImageCache;
+                    bitmap.EndInit();
+                    bitmap.Freeze();
+
+                    _cachedImagePath = fullPath;
+                    _cachedImageSource = bitmap;
                     return _cachedImageSource;
                 }
                 catch
@@ -136,6 +160,36 @@ namespace Capstone_UI.Models
                     return null;
                 }
             }
+        }
+
+        private static string ResolveExistingImagePath(string rawPath)
+        {
+            if (string.IsNullOrWhiteSpace(rawPath))
+            {
+                return null;
+            }
+
+            string normalized = rawPath
+                .TrimStart('/', '\\')
+                .Replace('/', Path.DirectorySeparatorChar)
+                .Replace('\\', Path.DirectorySeparatorChar);
+
+            string directPath = Path.IsPathRooted(normalized)
+                ? normalized
+                : Path.Combine(AppDomain.CurrentDomain.BaseDirectory, normalized);
+
+            if (File.Exists(directPath))
+            {
+                return Path.GetFullPath(directPath);
+            }
+
+            string assetPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Assets", normalized);
+            if (File.Exists(assetPath))
+            {
+                return Path.GetFullPath(assetPath);
+            }
+
+            return null;
         }
     }
 }

@@ -288,12 +288,14 @@
                             <DataGridTemplateColumn Header="Thumbnail" Width="95" IsReadOnly="True">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
-                                        <Button Cursor="Hand" Click="Thumbnail_Click" Background="Transparent" BorderThickness="0" Padding="0">
-                                            <Border Width="70" Height="70" CornerRadius="8" BorderBrush="{StaticResource AccentGold}" BorderThickness="1.5" ClipToBounds="True" Margin="5" VerticalAlignment="Center">
-                                                <Image Source="{Binding SafeImagePath, TargetNullValue='/Images/DefaultGameMenu.png', FallbackValue='/Images/DefaultGameMenu.png'}" 
-                           Stretch="UniformToFill" 
-                           HorizontalAlignment="Center" 
-                           VerticalAlignment="Center"/>
+                                        <Button Cursor="Hand" Click="Thumbnail_Click" Background="Transparent" BorderThickness="0" Padding="0" Width="74" Height="74">
+                                            <Border Width="70" Height="70" CornerRadius="8" BorderBrush="{StaticResource AccentGold}" BorderThickness="1.5" ClipToBounds="True" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                                <Image Source="{Binding SafeImagePath}" 
+                                                       Width="70"
+                                                       Height="70"
+                                                       Stretch="UniformToFill" 
+                                                       HorizontalAlignment="Center" 
+                                                       VerticalAlignment="Center"/>
                                             </Border>
                                         </Button>
                                     </DataTemplate>

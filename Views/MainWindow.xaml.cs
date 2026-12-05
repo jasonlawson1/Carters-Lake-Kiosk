@@ -20,6 +20,7 @@ namespace Capstone_UI
     {
         private readonly DispatcherTimer _rangerIdleTimer;
         private readonly object _visitorHomeContent;
+        private readonly KeyboardHookService _keyboardHook = new();
         private static readonly TimeSpan RangerIdleTimeout = TimeSpan.FromMinutes(5);
 
         public MainWindow()
@@ -27,6 +28,9 @@ namespace Capstone_UI
             InitializeComponent();
 
             _visitorHomeContent = MainFrame.Content;
+
+            _keyboardHook.Start();
+            Closed += MainWindow_Closed;
 
             _rangerIdleTimer = new DispatcherTimer
             {
@@ -50,10 +54,18 @@ namespace Capstone_UI
                 true);
         }
 
+        private void MainWindow_Closed(object? sender, EventArgs e)
+        {
+            Closed -= MainWindow_Closed;
+            _keyboardHook.Dispose();
+        }
+
         private void Play_Button_Click(object sender, RoutedEventArgs e)
         {
             MainFrame.Navigate(new GameSelection());
         }
+
+
 
         private void MainFrame_Navigated(object sender, NavigationEventArgs e)
         {

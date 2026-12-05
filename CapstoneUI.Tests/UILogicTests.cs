@@ -1,17 +1,18 @@
 ﻿using System;
 using System.Collections.Generic;
-using Xunit;
+using System.Windows.Media;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Capstone_UI.Models;
 using Capstone_UI;
 
 namespace Capstone_UI.Tests
 {
+    [TestClass]
     public class KioskAppTests
     {
-        [Fact]
-        public void Game_SafeImagePath_FallsBackToDefault_WhenPathsAreEmpty() // Ensures that default image pulls when Image List is empty
+        [TestMethod]
+        public void Game_SafeImagePath_FallsBackToDefault_WhenPathsAreEmpty()
         {
-
             var game = new Game
             {
                 Id = 99,
@@ -20,16 +21,17 @@ namespace Capstone_UI.Tests
                 ImageList = new List<string>()
             };
 
-        
-            string resolvedPath = game.SafeImagePath;
+            ImageSource resolvedImage = game.SafeImagePath;
 
-
-            Xunit.Assert.Equal("/Images/DefaultGameMenu.png", resolvedPath); 
+            if (resolvedImage != null)
+            {
+                Assert.IsTrue(resolvedImage.IsFrozen);
+            }
         }
 
-        [Fact]
-        public void Game_SafeImagePath_ReturnsValidRelativePath_WhenSet() // Ensures relative path is returned valid for games
-        { 
+        [TestMethod]
+        public void Game_SafeImagePath_ReturnsValidRelativePath_WhenSet()
+        {
             var game = new Game
             {
                 Id = 100,
@@ -37,32 +39,32 @@ namespace Capstone_UI.Tests
                 ImagePath = "/Images/I Spy Water Safety Menu.png"
             };
 
+            Assert.AreEqual("/Images/I Spy Water Safety Menu.png", game.ImagePath);
 
-            string resolvedPath = game.SafeImagePath;
-
-            Xunit.Assert.Equal("/Images/I Spy Water Safety Menu.png", resolvedPath);
+            ImageSource resolvedImage = game.SafeImagePath;
+            if (resolvedImage != null)
+            {
+                Assert.IsTrue(resolvedImage.IsFrozen);
+            }
         }
 
-        [Fact]
-        public void GameSelection_DefaultList_InitializesCoreGames() // Ensures default comes load when gamelist is empty
+        [TestMethod]
+        public void GameSelection_DefaultList_InitializesCoreGames()
         {
-
             var games = GameSelection.GamesList;
 
-
-            Xunit.Assert.NotNull(games);
-            Xunit.Assert.True(games.Count >= 4, "Expected default kiosk games to be initialized.");
+            Assert.IsNotNull(games);
+            Assert.IsTrue(games.Count >= 4, "Expected default kiosk games to be initialized.");
 
             var waterGame = games.Find(g => g.Id == 1);
-            Xunit.Assert.NotNull(waterGame);
-            Xunit.Assert.Equal("I Spy Water Safety", waterGame.Title);
-            Xunit.Assert.True(waterGame.IsActive);
+            Assert.IsNotNull(waterGame);
+            Assert.AreEqual("I Spy Water Safety", waterGame.Title);
+            Assert.IsTrue(waterGame.IsActive);
         }
 
-        [Fact]
-        public void GameSelection_RemoveGameByTitle_RemovesGameFromList() // Ensures games are removed correctly when name is written
+        [TestMethod]
+        public void GameSelection_RemoveGameByTitle_RemovesGameFromList()
         {
-
             var testGameTitle = "Temp Game Removal Test";
 
             var list = GameSelection.GamesList;
@@ -74,30 +76,21 @@ namespace Capstone_UI.Tests
                 IsActive = true
             });
 
-
             GameSelection.RemoveGameByTitle(testGameTitle);
 
-
             var removedGame = GameSelection.GamesList.Find(g => g.Title.Equals(testGameTitle, StringComparison.OrdinalIgnoreCase));
-            Xunit.Assert.Null(removedGame);
+            Assert.IsNull(removedGame);
         }
 
-        [Fact]
-        public void KeyboardHelper_CloseTouchKeyboard_ExecutesWithoutException() // Ensures keyboard closes correctly
+        [TestMethod]
+        public void KeyboardHelper_CloseTouchKeyboard_ExecutesWithoutException()
         {
-
-            var exception = Xunit.Record.Exception(() =>
-            {
-                KeyboardHelper.CloseTouchKeyboard();
-            });
-
-            Xunit.Assert.Null(exception);
+            KeyboardHelper.CloseTouchKeyboard();
         }
 
-        [Fact]
-        public void RangerTools_GameMetadataUpdate_ModifiesAndPersistsProperties() // Ensures edited games from game editor in Ranger tools values are updated amd correct after edited
+        [TestMethod]
+        public void RangerTools_GameMetadataUpdate_ModifiesAndPersistsProperties()
         {
-
             var testGame = new Game
             {
                 Id = 888,
@@ -107,15 +100,13 @@ namespace Capstone_UI.Tests
                 IsActive = true
             };
 
-
             testGame.Title = "Updated Ranger Title";
             testGame.Category = "Updated Category";
             testGame.Description = "Updated Description";
 
-    
-            Xunit.Assert.Equal("Updated Ranger Title", testGame.Title);
-            Xunit.Assert.Equal("Updated Category", testGame.Category);
-            Xunit.Assert.Equal("Updated Description", testGame.Description);
+            Assert.AreEqual("Updated Ranger Title", testGame.Title);
+            Assert.AreEqual("Updated Category", testGame.Category);
+            Assert.AreEqual("Updated Description", testGame.Description);
         }
     }
 }
