@@ -1,5 +1,6 @@
 using Microsoft.Data.Sqlite;
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
@@ -34,9 +35,6 @@ public class SystemDataService
         conn.Open();
 
         using var cmd = conn.CreateCommand();
-
-        // Only identifying visitor records are removed.
-        // sessions and game_data remain intact, so scores and analytics remain.
         cmd.CommandText = "DELETE FROM visitors;";
 
         return cmd.ExecuteNonQuery();
@@ -60,11 +58,12 @@ public class SystemDataService
         return cmd.ExecuteNonQuery();
     }
 
-    public int ExportGameplayCsv(
+    public List<GameplayCsvRow> GetGameplayCsvRows(
         DateTime startDate,
-        DateTime endDateExclusive,
-        string destinationPath)
+        DateTime endDateExclusive)
     {
+        var rows = new List<GameplayCsvRow>();
+
         using var conn = new SqliteConnection(_connectionString);
         conn.Open();
 
@@ -99,10 +98,37 @@ public class SystemDataService
             "$endUtc",
             ToDbTime(endDateExclusive));
 
+        using var reader = cmd.ExecuteReader();
+
+        while (reader.Read())
+        {
+            rows.Add(new GameplayCsvRow
+            {
+                SessionId = reader.GetInt32(0),
+                Game = reader.GetString(1),
+                EducationalCategory = reader.GetString(2),
+                StartedAt = reader.GetString(3),
+                EndedAt = reader.GetString(4),
+                DurationSeconds = reader.GetInt32(5),
+                Outcome = reader.GetString(6),
+                Score = reader.IsDBNull(7)
+                    ? null
+                    : reader.GetInt32(7),
+                AgeGroup = reader.GetString(8)
+            });
+        }
+
+        return rows;
+    }
+
+    public int ExportGameplayCsv(
+        IEnumerable<GameplayCsvRow> rows,
+        string destinationPath)
+    {
         static string Csv(string value)
         {
             string escaped = value.Replace("\"", "\"\"");
-            return $"\"{escaped}\"";
+            return "\"" + escaped + "\"";
         }
 
         int rowCount = 0;
@@ -110,49 +136,56 @@ public class SystemDataService
         using var writer = new StreamWriter(
             destinationPath,
             false,
-            new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+            new UTF8Encoding(
+                encoderShouldEmitUTF8Identifier: true));
 
         writer.WriteLine(
             "Session ID,Game,Educational Category,Started At,Ended At,Duration Seconds,Outcome,Score,Age Group");
 
-        using var reader = cmd.ExecuteReader();
-
-        while (reader.Read())
+        foreach (GameplayCsvRow row in rows)
         {
-            string sessionId =
-                reader.GetInt32(0).ToString(CultureInfo.InvariantCulture);
-
-            string game = reader.GetString(1);
-            string category = reader.GetString(2);
-            string startedAt = reader.GetString(3);
-            string endedAt = reader.GetString(4);
-
-            string duration =
-                reader.GetInt32(5).ToString(CultureInfo.InvariantCulture);
-
-            string outcome = reader.GetString(6);
-
-            string score = reader.IsDBNull(7)
-                ? ""
-                : reader.GetInt32(7)
-                    .ToString(CultureInfo.InvariantCulture);
-
-            string ageGroup = reader.GetString(8);
-
             writer.WriteLine(string.Join(",",
-                sessionId,
-                Csv(game),
-                Csv(category),
-                Csv(startedAt),
-                Csv(endedAt),
-                duration,
-                Csv(outcome),
-                score,
-                Csv(ageGroup)));
+                row.SessionId.ToString(CultureInfo.InvariantCulture),
+                Csv(row.Game),
+                Csv(row.EducationalCategory),
+                Csv(row.StartedAt),
+                Csv(row.EndedAt),
+                row.DurationSeconds.ToString(CultureInfo.InvariantCulture),
+                Csv(row.Outcome),
+                row.Score?.ToString(CultureInfo.InvariantCulture) ?? "",
+                Csv(row.AgeGroup)));
 
             rowCount++;
         }
 
         return rowCount;
     }
+
+    public int ExportGameplayCsv(
+        DateTime startDate,
+        DateTime endDateExclusive,
+        string destinationPath)
+    {
+        List<GameplayCsvRow> rows =
+            GetGameplayCsvRows(
+                startDate,
+                endDateExclusive);
+
+        return ExportGameplayCsv(
+            rows,
+            destinationPath);
+    }
+}
+
+public class GameplayCsvRow
+{
+    public int SessionId { get; set; }
+    public string Game { get; set; } = "";
+    public string EducationalCategory { get; set; } = "";
+    public string StartedAt { get; set; } = "";
+    public string EndedAt { get; set; } = "";
+    public int DurationSeconds { get; set; }
+    public string Outcome { get; set; } = "";
+    public int? Score { get; set; }
+    public string AgeGroup { get; set; } = "";
 }
