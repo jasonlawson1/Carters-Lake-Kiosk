@@ -14,6 +14,16 @@ namespace Capstone_UI
 {
     public partial class RangerTools : Page
     {
+        public static string[] GameCategories { get; } =
+        {
+            "Corps Mission",
+            "Cultural/Historical",
+            "Environmental",
+            "General Safety",
+            "Project Tour",
+            "Water Safety"
+        };
+
         public RangerTools()
         {
             InitializeComponent(); // Initialize the components of the RangerTools page. Keep on top
@@ -56,7 +66,9 @@ namespace Capstone_UI
                         clickedInsideTextBox = true;
                         break;
                     }
-                    if (clickedElement is Button || clickedElement is CheckBox)
+                    if (clickedElement is Button ||
+                        clickedElement is CheckBox ||
+                        clickedElement is ComboBox)
                     {
                         return;
                     }
@@ -341,7 +353,11 @@ namespace Capstone_UI
                 }
             }
 
-            string customCategory = string.IsNullOrWhiteSpace(csvData.Category) ? "Added Games" : csvData.Category.Trim();
+            string? customCategory = PromptForCategory(csvData.Category);
+            if (customCategory == null)
+            {
+                return;
+            }
             string customDescription = string.IsNullOrWhiteSpace(csvData.Description)
                 ? "Custom added game build."
                 : csvData.Description.Trim();
@@ -476,12 +492,11 @@ namespace Capstone_UI
                 }
             }
 
-            string customCategory = KeyboardHelper.PromptWithKeyboard(
-                "Enter the category (e.g., Water Safety, Puzzle, ...):",
-                "Game Category",
-                "Added Games");
-
-            if (string.IsNullOrWhiteSpace(customCategory)) customCategory = "Added Games";
+            string? customCategory = PromptForCategory("General Safety");
+            if (customCategory == null)
+            {
+                return;
+            }
 
             string customDescription = KeyboardHelper.PromptWithKeyboard(
                 "Enter a short description for the game:",
@@ -692,10 +707,19 @@ namespace Capstone_UI
             PanelMenuButtons.Visibility = Visibility.Collapsed;
             PanelManageGames.Visibility = Visibility.Visible;
 
+            GameSelection.SyncGamesWithDatabase();
+
             if (GameSelection.GamesList != null)
             {
                 foreach (var game in GameSelection.GamesList)
                 {
+                    if (!GameCategories.Any(category =>
+                            category.Equals(game.Category?.Trim(), StringComparison.OrdinalIgnoreCase)))
+                    {
+                        game.Category = "General Safety";
+                        App.Db.EnsureGame(game.Id, game.Title, game.Category);
+                    }
+
                     game.InvalidateImageCache();
                 }
             }
@@ -743,11 +767,7 @@ namespace Capstone_UI
         {
             try
             {
-                if (GamesDataGrid.ItemsSource is List<Game> currentList)
-                {
-                    GameSelection.GamesList = currentList;
-                }
-                GameSelection.SaveGamesList();
+                PersistManagedGames();
             }
             catch (Exception ex)
             {
@@ -779,6 +799,7 @@ namespace Capstone_UI
 
         private void CloseManagePanel_Click(object sender, RoutedEventArgs e)
         {
+            PersistManagedGames();
             PanelManageGames.Visibility = Visibility.Collapsed;
             PanelMenuButtons.Visibility = Visibility.Visible;
         }
@@ -787,11 +808,9 @@ namespace Capstone_UI
         {
             try
             {
-                if (GamesDataGrid.ItemsSource is List<Game> updatedList)
+                if (GamesDataGrid.ItemsSource is List<Game>)
                 {
-                    GameSelection.GamesList = updatedList;
-                    GameSelection.SaveGamesList();
-                    GameSelection.RefreshActiveGamesList();
+                    PersistManagedGames();
 
                     MessageBox.Show("All game configurations and visibility settings were saved successfully.", "Saved", MessageBoxButton.OK, MessageBoxImage.Information);
                 }
@@ -807,6 +826,113 @@ namespace Capstone_UI
 
             PanelManageGames.Visibility = Visibility.Collapsed;
             PanelMenuButtons.Visibility = Visibility.Visible;
+        }
+
+        private void PersistManagedGames()
+        {
+            if (GamesDataGrid.ItemsSource is List<Game> currentList)
+            {
+                GameSelection.GamesList = currentList;
+            }
+
+            foreach (Game game in GameSelection.GamesList)
+            {
+                if (string.IsNullOrWhiteSpace(game.Title))
+                {
+                    continue;
+                }
+
+                game.Title = game.Title.Trim();
+
+                if (!GameCategories.Any(category =>
+                        category.Equals(game.Category?.Trim(), StringComparison.OrdinalIgnoreCase)))
+                {
+                    game.Category = "General Safety";
+                }
+
+                App.Db.EnsureGame(game.Id, game.Title, game.Category);
+            }
+
+            GameSelection.SaveGamesList();
+            GameSelection.SyncGamesWithDatabase();
+            GamesDataGrid.Items.Refresh();
+        }
+
+        private static string? PromptForCategory(string? currentCategory)
+        {
+            var categoryBox = new ComboBox
+            {
+                ItemsSource = GameCategories,
+                FontSize = 18,
+                MinWidth = 360,
+                MinHeight = 54,
+                Padding = new Thickness(10, 5, 10, 5),
+                Margin = new Thickness(0, 12, 0, 20)
+            };
+
+            var itemStyle = new Style(typeof(ComboBoxItem));
+            itemStyle.Setters.Add(new Setter(FrameworkElement.MinHeightProperty, 48.0));
+            itemStyle.Setters.Add(new Setter(Control.FontSizeProperty, 18.0));
+            itemStyle.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(12, 8, 12, 8)));
+            categoryBox.ItemContainerStyle = itemStyle;
+
+            categoryBox.SelectedItem =
+                GameCategories.FirstOrDefault(category =>
+                    category.Equals(currentCategory?.Trim(), StringComparison.OrdinalIgnoreCase))
+                ?? "General Safety";
+
+            var okButton = new Button
+            {
+                Content = "Use Category",
+                MinWidth = 160,
+                Height = 52,
+                FontSize = 16,
+                Margin = new Thickness(10, 0, 0, 0),
+                IsDefault = true
+            };
+
+            var cancelButton = new Button
+            {
+                Content = "Cancel",
+                MinWidth = 120,
+                Height = 52,
+                FontSize = 16,
+                IsCancel = true
+            };
+
+            var buttonRow = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                HorizontalAlignment = HorizontalAlignment.Right
+            };
+            buttonRow.Children.Add(cancelButton);
+            buttonRow.Children.Add(okButton);
+
+            var content = new StackPanel { Margin = new Thickness(24) };
+            content.Children.Add(new TextBlock
+            {
+                Text = "Select an educational category:",
+                FontSize = 18,
+                FontWeight = FontWeights.SemiBold
+            });
+            content.Children.Add(categoryBox);
+            content.Children.Add(buttonRow);
+
+            var dialog = new Window
+            {
+                Title = "Game Category",
+                Content = content,
+                SizeToContent = SizeToContent.WidthAndHeight,
+                ResizeMode = ResizeMode.NoResize,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                Owner = Application.Current?.MainWindow
+            };
+
+            okButton.Click += (_, _) => dialog.DialogResult = true;
+
+            return dialog.ShowDialog() == true
+                ? categoryBox.SelectedItem as string
+                : null;
         }
 
         private void RemoveGameButton_Click(object sender, RoutedEventArgs e)

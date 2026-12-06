@@ -71,7 +71,7 @@ namespace Capstone_UI
 
                 if (errors.TryGetValue(game.Id, out var summary))
                 {
-                    game.GameStatus = summary.RecentErrors >= 3 ? "Warning" : "Healthy";
+                    game.GameStatus = summary.RecentErrors > 0 ? "Warning" : "Healthy";
                     game.LastReportDate = summary.LastErrorUtc.ToLocalTime().ToString("MMM d, yyyy h:mm tt");
                 }
                 else
@@ -226,6 +226,8 @@ namespace Capstone_UI
             {
                 if (string.IsNullOrWhiteSpace(selectedGame.ExecutablePath))
                 {
+                    TryLogGameError(selectedGame.Id, GameErrorType.NotFound,
+                        "No executable path is configured for this game.");
                     MessageBox.Show("No game path specified.", "Missing Path", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
@@ -243,6 +245,8 @@ namespace Capstone_UI
 
                 if (!File.Exists(fullExecutablePath))
                 {
+                    TryLogGameError(selectedGame.Id, GameErrorType.NotFound,
+                        $"Executable not found: {fullExecutablePath}");
                     MessageBox.Show($"Game executable not found at:\n{fullExecutablePath}\n\nMake sure the USB drive or game folder is accessible.", "Game Not Found", MessageBoxButton.OK, MessageBoxImage.Error);
                     return;
                 }
@@ -262,9 +266,23 @@ namespace Capstone_UI
                     };
 
                     var launchedAt = DateTimeOffset.UtcNow;
-                    using var process = Process.Start(startInfo);
+                    Process? startedProcess;
+                    try
+                    {
+                        startedProcess = Process.Start(startInfo);
+                    }
+                    catch (Exception launchException)
+                    {
+                        TryLogGameError(selectedGame.Id, GameErrorType.LaunchFailed,
+                            launchException.Message);
+                        throw;
+                    }
+
+                    using var process = startedProcess;
                     if (process == null)
                     {
+                        TryLogGameError(selectedGame.Id, GameErrorType.LaunchFailed,
+                            "Process.Start returned null.");
                         MessageBox.Show("The game didn't start.");
                         return;
                     }
@@ -273,6 +291,12 @@ namespace Capstone_UI
                     await process.WaitForExitAsync();
                     stopwatch.Stop();
                     var endedAt = DateTime.UtcNow;   // captured before the survey, so survey time isn't counted as play time
+
+                    if (process.ExitCode != 0)
+                    {
+                        TryLogGameError(selectedGame.Id, GameErrorType.Crash,
+                            $"Game exited with code {process.ExitCode}.");
+                    }
 
                     LoadingOverlay.Visibility = Visibility.Collapsed;
 
@@ -303,6 +327,18 @@ namespace Capstone_UI
             else
             {
                 MessageBox.Show("Please select a game to launch first.", "No Selection", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+        }
+
+        private static void TryLogGameError(int gameId, string errorType, string? details)
+        {
+            try
+            {
+                App.Db.LogGameError(gameId, errorType, details);
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"Could not record game error: {ex.Message}");
             }
         }
 

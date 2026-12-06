@@ -316,16 +316,26 @@
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
 
-                            <!-- Category (Wrapped TextBox) -->
+                            <!-- Category -->
                             <DataGridTemplateColumn Header="Category" Width="*">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
-                                        <TextBox Text="{Binding Category, UpdateSourceTrigger=PropertyChanged}" 
-                                                 GotFocus="TextBox_GotFocus"
-                                                 LostFocus="InlineField_LostFocus"
-                                                 TextWrapping="Wrap" AcceptsReturn="True"
-                                                 VerticalContentAlignment="Top"
-                                                 BorderThickness="0" Background="Transparent" Margin="4"/>
+                                        <ComboBox ItemsSource="{x:Static local:RangerTools.GameCategories}"
+                                                  SelectedItem="{Binding Category, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                  LostFocus="InlineField_LostFocus"
+                                                  FontSize="16"
+                                                  MinHeight="50"
+                                                  Padding="8,4"
+                                                  Margin="4"
+                                                  VerticalContentAlignment="Center">
+                                            <ComboBox.ItemContainerStyle>
+                                                <Style TargetType="ComboBoxItem">
+                                                    <Setter Property="FontSize" Value="16"/>
+                                                    <Setter Property="MinHeight" Value="44"/>
+                                                    <Setter Property="Padding" Value="10,8"/>
+                                                </Style>
+                                            </ComboBox.ItemContainerStyle>
+                                        </ComboBox>
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
@@ -365,8 +375,8 @@
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
 
-                            <!-- Last Recorded Report Date -->
-                            <DataGridTemplateColumn Header="Last Report" Width="95" IsReadOnly="True">
+                            <!-- Last Recorded Issue Date -->
+                            <DataGridTemplateColumn Header="Last Issue" Width="110" IsReadOnly="True">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <TextBlock Text="{Binding LastReportDate, TargetNullValue='--', FallbackValue='--'}" 
