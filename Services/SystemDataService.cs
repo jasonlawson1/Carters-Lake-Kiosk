@@ -15,12 +15,9 @@ public class SystemDataService
     {
         if (dbPath == null)
         {
-            string folder = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "CapstoneUI");
-
-            Directory.CreateDirectory(folder);
-            dbPath = Path.Combine(folder, "gamehub.db");
+            dbPath = Path.Combine(
+                AppDomain.CurrentDomain.BaseDirectory,
+                "kiosk.db");
         }
 
         _connectionString = $"Data Source={dbPath};Foreign Keys=True";
@@ -36,7 +33,6 @@ public class SystemDataService
 
         using var cmd = conn.CreateCommand();
         cmd.CommandText = "DELETE FROM visitors;";
-
         return cmd.ExecuteNonQuery();
     }
 
@@ -51,10 +47,7 @@ public class SystemDataService
                           WHERE created_at < $cutoffUtc;
                           """;
 
-        cmd.Parameters.AddWithValue(
-            "$cutoffUtc",
-            ToDbTime(cutoffUtc));
-
+        cmd.Parameters.AddWithValue("$cutoffUtc", ToDbTime(cutoffUtc));
         return cmd.ExecuteNonQuery();
     }
 
@@ -90,16 +83,10 @@ public class SystemDataService
                           ORDER BY d.started_at ASC;
                           """;
 
-        cmd.Parameters.AddWithValue(
-            "$startUtc",
-            ToDbTime(startDate));
-
-        cmd.Parameters.AddWithValue(
-            "$endUtc",
-            ToDbTime(endDateExclusive));
+        cmd.Parameters.AddWithValue("$startUtc", ToDbTime(startDate));
+        cmd.Parameters.AddWithValue("$endUtc", ToDbTime(endDateExclusive));
 
         using var reader = cmd.ExecuteReader();
-
         while (reader.Read())
         {
             rows.Add(new GameplayCsvRow
@@ -111,9 +98,7 @@ public class SystemDataService
                 EndedAt = reader.GetString(4),
                 DurationSeconds = reader.GetInt32(5),
                 Outcome = reader.GetString(6),
-                Score = reader.IsDBNull(7)
-                    ? null
-                    : reader.GetInt32(7),
+                Score = reader.IsDBNull(7) ? null : reader.GetInt32(7),
                 AgeGroup = reader.GetString(8)
             });
         }
@@ -136,8 +121,7 @@ public class SystemDataService
         using var writer = new StreamWriter(
             destinationPath,
             false,
-            new UTF8Encoding(
-                encoderShouldEmitUTF8Identifier: true));
+            new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
 
         writer.WriteLine(
             "Session ID,Game,Educational Category,Started At,Ended At,Duration Seconds,Outcome,Score,Age Group");
@@ -166,13 +150,8 @@ public class SystemDataService
         DateTime endDateExclusive,
         string destinationPath)
     {
-        List<GameplayCsvRow> rows =
-            GetGameplayCsvRows(
-                startDate,
-                endDateExclusive);
-
         return ExportGameplayCsv(
-            rows,
+            GetGameplayCsvRows(startDate, endDateExclusive),
             destinationPath);
     }
 }
