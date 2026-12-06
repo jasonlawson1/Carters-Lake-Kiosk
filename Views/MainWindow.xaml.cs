@@ -2,6 +2,7 @@ using Capstone_UI.Models;
 using Capstone_UI.Services;
 using Microsoft.VisualBasic;
 using System;
+using System.Linq;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
@@ -18,45 +19,45 @@ namespace Capstone_UI
 {
     public partial class MainWindow : Window
     {
-        private readonly DispatcherTimer _rangerIdleTimer;
-        private readonly object _visitorHomeContent;
+        private readonly DispatcherTimer _idleTimer;
         private readonly KeyboardHookService _keyboardHook = new();
+
+        // How long a page can sit untouched before the kiosk returns to the visitor home screen
         private static readonly TimeSpan RangerIdleTimeout = TimeSpan.FromMinutes(5);
+        private static readonly TimeSpan VisitorIdleTimeout = TimeSpan.FromSeconds(90); 
+        private bool _idlePaused;
 
         public MainWindow()
         {
             InitializeComponent();
 
-            _visitorHomeContent = MainFrame.Content;
-
             _keyboardHook.Start();
             Closed += MainWindow_Closed;
 
-            _rangerIdleTimer = new DispatcherTimer
-            {
-                Interval = RangerIdleTimeout
-            };
-            _rangerIdleTimer.Tick += RangerIdleTimer_Tick;
+            _idleTimer = new DispatcherTimer();
+            _idleTimer.Tick += IdleTimer_Tick;
 
+            // handledEventsToo: true -> still hears input that a button or textbox already handled
             AddHandler(
                 PreviewMouseDownEvent,
-                new MouseButtonEventHandler(RangerMouseActivityDetected),
+                new MouseButtonEventHandler(MouseActivityDetected),
                 true);
 
             AddHandler(
                 PreviewKeyDownEvent,
-                new KeyEventHandler(RangerKeyActivityDetected),
+                new KeyEventHandler(KeyActivityDetected),
                 true);
 
             AddHandler(
                 PreviewTouchDownEvent,
-                new EventHandler<TouchEventArgs>(RangerTouchActivityDetected),
+                new EventHandler<TouchEventArgs>(TouchActivityDetected),
                 true);
         }
 
         private void MainWindow_Closed(object? sender, EventArgs e)
         {
             Closed -= MainWindow_Closed;
+            _idleTimer.Stop();
             _keyboardHook.Dispose();
         }
 
@@ -72,18 +73,11 @@ namespace Capstone_UI
             SolidColorBrush redBrush = (TryFindResource("ExitRed") as SolidColorBrush)
                 ?? new SolidColorBrush((Color)ColorConverter.ConvertFromString("#A6192E"));
 
-            bool isRangerPage = IsRangerAreaPage(e.Content);
+            // Every page change starts a fresh countdown (or stops it on the home screen)
+            ResetIdleTimer();
 
-            if (isRangerPage)
-            {
-                ResetRangerIdleTimer();
-                RangerButton.Visibility = Visibility.Collapsed;
-            }
-            else
-            {
-                StopRangerIdleTimer();
-                RangerButton.Visibility = Visibility.Visible;
-            }
+            bool isRangerPage = IsRangerAreaPage(e.Content);
+            RangerButton.Visibility = isRangerPage ? Visibility.Collapsed : Visibility.Visible;
 
             if (e.Content is RangerTools)
             {
@@ -117,61 +111,83 @@ namespace Capstone_UI
                 || content is SystemDataPage;
         }
 
-        private void RangerMouseActivityDetected(object sender, MouseButtonEventArgs e)
+        // ---------- Idle timeout ----------
+
+        private void MouseActivityDetected(object sender, MouseButtonEventArgs e) => ResetIdleTimer();
+        private void KeyActivityDetected(object sender, KeyEventArgs e) => ResetIdleTimer();
+        private void TouchActivityDetected(object sender, TouchEventArgs e) => ResetIdleTimer();
+
+        // Ranger pages: 5 minutes. Visitor pages: 90 seconds. Home screen: no timeout.
+        // Home is the first page in the navigation history, so "can't go back" means we're home
+        // (the same rule the footer uses to show "Exit Kiosk" instead of "Back").
+        private TimeSpan? GetIdleTimeout(object? content)
         {
-            ResetRangerTimerIfActive();
+            if (!MainFrame.CanGoBack)
+                return null;
+
+            return IsRangerAreaPage(content) ? RangerIdleTimeout : VisitorIdleTimeout;
         }
 
-        private void RangerKeyActivityDetected(object sender, KeyEventArgs e)
+        // Restarts the countdown for whatever page is showing
+        private void ResetIdleTimer()
         {
-            ResetRangerTimerIfActive();
-        }
+            _idleTimer.Stop();
 
-        private void RangerTouchActivityDetected(object sender, TouchEventArgs e)
-        {
-            ResetRangerTimerIfActive();
-        }
-
-        private void ResetRangerTimerIfActive()
-        {
-            if (IsRangerAreaPage(MainFrame.Content))
-            {
-                ResetRangerIdleTimer();
-            }
-        }
-
-        private void ResetRangerIdleTimer()
-        {
-            _rangerIdleTimer.Stop();
-            _rangerIdleTimer.Start();
-        }
-
-        private void StopRangerIdleTimer()
-        {
-            _rangerIdleTimer.Stop();
-        }
-
-        private void RangerIdleTimer_Tick(object? sender, EventArgs e)
-        {
-            StopRangerIdleTimer();
-
-            if (!IsRangerAreaPage(MainFrame.Content))
-            {
+            if (_idlePaused)
                 return;
-            }
+
+            TimeSpan? timeout = GetIdleTimeout(MainFrame.Content);
+            if (timeout == null)
+                return;   // home screen: nothing to time out
+
+            _idleTimer.Interval = timeout.Value;
+            _idleTimer.Start();
+        }
+
+        private void IdleTimer_Tick(object? sender, EventArgs e)
+        {
+            _idleTimer.Stop();
+
+            if (_idlePaused || GetIdleTimeout(MainFrame.Content) == null)
+                return;
 
             ReturnToVisitorHome();
         }
 
+        // Called by GameSelection right before a game launches
+        public void PauseIdleTimer()
+        {
+            _idlePaused = true;
+            _idleTimer.Stop();
+        }
+
+        // Called by GameSelection once the game and survey are done: a full countdown starts now
+        public void ResumeIdleTimer()
+        {
+            _idlePaused = false;
+            ResetIdleTimer();
+        }
+
         private void ReturnToVisitorHome()
         {
-            MainFrame.Navigate(_visitorHomeContent);
+            KeyboardHelper.CloseTouchKeyboard();
 
-            while (MainFrame.NavigationService?.RemoveBackEntry() != null)
+            // Home is the OLDEST entry in the navigation history. Remove every newer entry,
+            // then go back once: the same result as pressing Back all the way, in one step.
+            // Afterwards the history is empty, so the next visitor can't go "Back" into the
+            // last visitor's or ranger's pages.
+            while (MainFrame.BackStack != null && MainFrame.BackStack.Cast<object>().Count() > 1)
             {
-                // Remove Ranger/admin pages from navigation history.
+                MainFrame.RemoveBackEntry();
+            }
+
+            if (MainFrame.CanGoBack)
+            {
+                MainFrame.GoBack();
             }
         }
+
+        // ---------- Buttons ----------
 
         private void FooterActionButton_Click(object sender, RoutedEventArgs e)
         {

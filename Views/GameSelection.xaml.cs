@@ -247,8 +247,11 @@ namespace Capstone_UI
                     return;
                 }
 
+                var mainWindow = Window.GetWindow(this) as MainWindow;
+                
                 try
                 {
+                    mainWindow?.PauseIdleTimer();  
                     LoadingOverlay.Visibility = Visibility.Visible;
 
                     var startInfo = new ProcessStartInfo
@@ -293,6 +296,7 @@ namespace Capstone_UI
                 }
                 finally
                 {
+                    mainWindow?.ResumeIdleTimer();
                     LoadingOverlay.Visibility = Visibility.Collapsed;
                 }
             }
