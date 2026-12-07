@@ -101,6 +101,9 @@
   <ItemGroup>
     <Compile Remove="CapstoneUI.Tests\**" />
     <None Remove="CapstoneUI.Tests\**" />
+    <Compile Remove="docs\**" />
+    <Compile Remove="game-changes\**" />
+    <None Remove="game-changes\**" />
   </ItemGroup>
 
 </Project>
