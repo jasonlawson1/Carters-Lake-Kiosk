@@ -9,21 +9,21 @@
       Title="GameSelection" Background="Transparent">
 
     <Grid>
-        <!-- Outermost Container Panel (Stretches vertically with Margin=0 to touch header & footer) -->
-        <Border Width="1620" 
+        <!-- Outermost Container Panel -->
+        <Border Width="1680" 
                 Background="#E6F5F2EB" 
                 BorderBrush="#C29B38" BorderThickness="1.5" 
                 CornerRadius="18" 
                 HorizontalAlignment="Center" 
                 VerticalAlignment="Stretch" 
-                Margin="0">
+                Margin="0,16,0,6">
 
-            <Grid Margin="25">
+            <Grid Margin="22,14,22,14">
                 <Grid.ColumnDefinitions>
                     <!-- Left Sidebar Navigation -->
-                    <ColumnDefinition Width="350"/>
+                    <ColumnDefinition Width="340"/>
                     <!-- Spacer -->
-                    <ColumnDefinition Width="20"/>
+                    <ColumnDefinition Width="16"/>
                     <!-- Right Game Detail Display -->
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
@@ -41,7 +41,7 @@
                         <!-- "Choose a Game" Sidebar Header Label -->
                         <TextBlock Grid.Row="0" Text="CHOOSE A GAME" 
                                    Foreground="#CBD5E1" FontSize="16" FontWeight="Bold" 
-                                   HorizontalAlignment="Center" Margin="0,18,0,10"/>
+                                   HorizontalAlignment="Center" Margin="0,16,0,10"/>
 
                         <!-- Scrollable Game List -->
                         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" PanningMode="VerticalOnly" Margin="0,0,0,10">
@@ -86,9 +86,9 @@
                     </Grid>
                 </Border>
 
-                <!-- Right Detail Display Panel (Anchor elements to Top to leave ample Leaderboard room) -->
+                <!-- Right Detail Display Panel -->
                 <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" PanningMode="VerticalOnly">
-                    <Grid x:Name="DetailPanel" Margin="15,5,15,5" Width="1150" VerticalAlignment="Top">
+                    <Grid x:Name="DetailPanel" Margin="10,0,10,0" Width="1250" VerticalAlignment="Top">
 
                         <!-- Two Equal Columns for Description & Leaderboard -->
                         <Grid.ColumnDefinitions>
@@ -104,38 +104,38 @@
                             <!-- Row 1: Wide Thumbnail -->
                             <RowDefinition Height="Auto"/>
                             <!-- Row 2: Play Button -->
-                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
                             <!-- Row 3: Description & Leaderboard -->
                         </Grid.RowDefinitions>
 
                         <!-- 1. Game Title (Top Left) -->
                         <TextBlock x:Name="TxtTitle" Grid.Column="0" Grid.Row="0" 
-                                   FontSize="30" FontWeight="Bold" Foreground="#295636" 
-                                   HorizontalAlignment="Left" VerticalAlignment="Center" Margin="0,0,0,10"/>
+                                   FontSize="28" FontWeight="Bold" Foreground="#295636" 
+                                   HorizontalAlignment="Left" VerticalAlignment="Center" Margin="0,0,0,4"/>
 
                         <!-- 2. Category & Rating (Top Right) -->
                         <StackPanel Grid.Column="1" Grid.Row="0" 
-                                    Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,0,10">
+                                    Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,0,4">
                             <TextBlock Text="★ " Foreground="#F59E0B" FontSize="22" VerticalAlignment="Center"/>
                             <TextBlock x:Name="TxtCategory" FontSize="20" FontWeight="SemiBold" Foreground="#295636" VerticalAlignment="Center"/>
                         </StackPanel>
 
-                        <!-- 3. Wide Thumbnail Card (Slightly trimmed height for compact stacking) -->
+                        <!-- 3. Wide Thumbnail Card -->
                         <Border Grid.Column="0" Grid.ColumnSpan="2" Grid.Row="1" 
-                                CornerRadius="14" ClipToBounds="True" Margin="0,0,0,10" 
+                                CornerRadius="14" ClipToBounds="True" Margin="0,0,0,4" 
                                 HorizontalAlignment="Center" Background="#1E3F27" BorderBrush="#C29B38" BorderThickness="1.5">
-                            <Image x:Name="ImgThumbnail" Height="500" Width="1100" Stretch="Uniform"/>
+                            <Image x:Name="ImgThumbnail" Height="410" Width="1230" Stretch="Uniform"/>
                         </Border>
 
                         <!-- 4. Play Button with Flashing Text -->
                         <Button Grid.Column="0" Grid.ColumnSpan="2" Grid.Row="2" 
-                                Width="350" Height="60" 
+                                Width="380" Height="50" 
                                 Background="#1E3F27" Foreground="White" 
-                                HorizontalAlignment="Center" Margin="0,0,0,15" Cursor="Hand" Click="Button_Click">
+                                HorizontalAlignment="Center" Margin="0,4,0,18" Cursor="Hand" Click="Button_Click">
 
                             <Button.Resources>
                                 <Style TargetType="Border">
-                                    <Setter Property="CornerRadius" Value="30"/>
+                                    <Setter Property="CornerRadius" Value="25"/>
                                 </Style>
                             </Button.Resources>
 
@@ -155,32 +155,61 @@
                             </TextBlock>
                         </Button>
 
-                        <!-- 5. Bottom-Left: Description Card (Pushed down 5px from Play Button) -->
+                        <!-- 5. Bottom-Left: Description Card (Matches Leaderboard Card) -->
                         <Border Grid.Column="0" Grid.Row="3" 
+                                Height="274" MaxHeight="274"
                                 Background="#E6FFFFFF" CornerRadius="12" Padding="18" 
-                                BorderBrush="#C29B38" BorderThickness="1" 
-                                Margin="0,5,12,0" VerticalAlignment="Top">
-                            <StackPanel>
-                                <TextBlock Text="About This Game" FontSize="18" FontWeight="Bold" Foreground="#0F172A" Margin="0,0,0,6"/>
-                                <TextBlock x:Name="TxtDescription" TextWrapping="Wrap" FontSize="14" Foreground="#1E293B" LineHeight="20"/>
-                            </StackPanel>
+                                BorderBrush="#C29B38" BorderThickness="1.5" 
+                                Margin="0,4,12,0" VerticalAlignment="Top">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
+
+                                <TextBlock Grid.Row="0"
+                                           Text="About This Game"
+                                           FontSize="20"
+                                           FontWeight="Bold"
+                                           Foreground="#0F172A"
+                                           HorizontalAlignment="Center"
+                                           Margin="0,0,0,10"/>
+
+                                <ScrollViewer Grid.Row="1"
+                                              VerticalScrollBarVisibility="Auto"
+                                              HorizontalScrollBarVisibility="Disabled"
+                                              PanningMode="VerticalOnly"
+                                              Padding="0,0,6,0">
+                                    <TextBlock x:Name="TxtDescription"
+                                               TextWrapping="Wrap"
+                                               FontSize="15"
+                                               Foreground="#1E293B"
+                                               LineHeight="22"/>
+                                </ScrollViewer>
+                            </Grid>
                         </Border>
 
                         <!-- 6. Bottom-Right: Leaderboard (Stacked text, alternating greens, independently scrollable) -->
                         <Border Grid.Column="1" Grid.Row="3"
-                                Background="#295636" CornerRadius="12" Padding="20"
+                                Height="274" MaxHeight="274"
+                                Background="#295636" CornerRadius="12" Padding="18"
                                 BorderBrush="#C29B38" BorderThickness="1.5"
-                                Margin="12,5,0,0" VerticalAlignment="Top">
-                            <StackPanel>
+                                Margin="12,4,0,0" VerticalAlignment="Top">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
+
                                 <!-- Pinned Header -->
-                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,12">
+                                <StackPanel Grid.Row="0" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,10">
                                     <TextBlock Text="🏆 " FontSize="22" VerticalAlignment="Center" Foreground="#C29B38"/>
-                                    <TextBlock Text="Leaderboard" Foreground="White" FontSize="25" FontWeight="Bold" VerticalAlignment="Center"/>
+                                    <TextBlock Text="Leaderboard" Foreground="White" FontSize="24" FontWeight="Bold" VerticalAlignment="Center"/>
                                     <TextBlock Text="🏆 " FontSize="22" VerticalAlignment="Center" Foreground="#C29B38"/>
                                 </StackPanel>
 
-                                <!-- Scrollable Entries Container -->
-                                <ScrollViewer MaxHeight="260"
+                                <!-- Independently Scrollable Entries Container -->
+                                <ScrollViewer Grid.Row="1"
                                               VerticalScrollBarVisibility="Auto"
                                               HorizontalScrollBarVisibility="Disabled"
                                               PanningMode="VerticalOnly"
@@ -232,7 +261,7 @@
                                                    Visibility="Collapsed"/>
                                     </StackPanel>
                                 </ScrollViewer>
-                            </StackPanel>
+                            </Grid>
                         </Border>
 
                     </Grid>

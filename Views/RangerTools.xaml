@@ -245,7 +245,7 @@
                             Margin="0,0,0,8"
                             Click="SystemDataButton_Click"/>
 
-                    <Button Content="&#x1F512; Ranger Logout"
+                    <Button Content="&#x1F512; Exit Ranger Tools"
                             Style="{StaticResource RangerLogoutButtonStyle}"
                             Width="640"
                             Height="60"
