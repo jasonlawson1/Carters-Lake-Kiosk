@@ -1,0 +1,452 @@
+CARTER'S LAKE KIOSK - LEADERBOARD INTEGRATION
+RECORD OF CODE CONTRIBUTIONS TO GAME PROJECTS
+=============================================
+
+PURPOSE OF THE WORK
+  Connected each Unity game to the kiosk leaderboard. While a game runs, it
+  now writes the player's score to:
+      %LOCALAPPDATA%\KSUGameLauncher\live_score.json
+  When the game closes, the kiosk reads that file, asks for the player's
+  name, and saves the score to the leaderboard.
+
+SUMMARY
+  Game                      Files added   Files modified   Verified on kiosk
+  ------------------------  ------------  ---------------  -----------------
+  A Boating Game            1             1 (scene)        Yes
+  I Spy Water Safety        4             4 (3 scenes)     In progress
+  Carter's Catch            1             1                Yes
+
+
+==================================================
+1. A BOATING GAME
+==================================================
+Repository:     github.com/hblake3/Boating-Safety
+Unity version:  6000.4.1f1
+Date of work:   September 29, 2026
+
+WHAT WAS DONE
+  Wrote the original leaderboard bridge script, which became the basis for
+  the leaderboard integration used across the kiosk games. Added it to the
+  gameplay scene and connected it to the game's existing scoring system.
+
+FILES ADDED
+  Assets/Scripts/Leaderboard/LeaderboardAPI.cs   (class: LeaderboardBridge)
+
+FILES MODIFIED
+  Assets/Scenes/TopDown.unity
+    Added a GameObject named "LeaderboardAPI" with the LeaderboardBridge
+    component attached.
+    Inspector settings:  Game Id = boating
+
+HOW IT WORKS
+  The game's existing ScoreController fires ScoreController.onScoreChanged
+  every time the score changes. LeaderboardBridge subscribes to that event
+  and writes the new score to live_score.json, so the kiosk always has the
+  latest score. No changes were needed to the game's own scripts.
+
+CODE ADDED - Assets/Scripts/Leaderboard/LeaderboardAPI.cs
+
+    using System;
+    using System.IO;
+    using UnityEngine;
+    using UnityEngine.InputSystem;
+
+    public class LeaderboardBridge : MonoBehaviour
+    {
+        [Serializable]
+        private class LiveScore
+        {
+            public string gameId;
+            public string player;
+            public int score;
+            public string updatedAt;
+        }
+
+        [SerializeField]
+        private string gameId = "boating";
+
+        [SerializeField]
+        private string playerName = "Demo Player";
+
+        private string scoreFilePath;
+        private ScoreController scoreController;
+
+        private void Awake()
+        {
+            string folder = Path.Combine(
+                Environment.GetFolderPath(
+                    Environment.SpecialFolder.LocalApplicationData),
+                "KSUGameLauncher"
+            );
+
+            Directory.CreateDirectory(folder);
+
+            scoreFilePath = Path.Combine(
+                folder,
+                "live_score.json"
+            );
+        }
+
+        private void Start()
+        {
+            scoreController = FindObjectOfType<ScoreController>();
+
+            if (scoreController == null)
+            {
+                Debug.LogWarning("LeaderboardBridge could not find ScoreController.");
+            }
+        }
+
+        private void Update()
+        {
+            if (Keyboard.current != null &&
+                Keyboard.current.spaceKey.wasPressedThisFrame)
+            {
+                if (scoreController == null)
+                {
+                    scoreController = FindObjectOfType<ScoreController>();
+                }
+
+                if (scoreController != null)
+                {
+                    scoreController.ApplyCustomReward(100);
+                    Debug.Log("Test score +100");
+                }
+            }
+        }
+
+        private void OnEnable()
+        {
+            ScoreController.onScoreChanged += HandleScoreChanged;
+        }
+
+        private void OnDisable()
+        {
+            ScoreController.onScoreChanged -= HandleScoreChanged;
+        }
+
+        private void HandleScoreChanged(int newScore)
+        {
+            LiveScore data = new LiveScore
+            {
+                gameId = gameId,
+                player = playerName,
+                score = newScore,
+                updatedAt = DateTime.Now.ToString("O")
+            };
+
+            string json = JsonUtility.ToJson(data, true);
+
+            File.WriteAllText(scoreFilePath, json);
+
+            Debug.Log("Launcher score exported: " + newScore);
+        }
+    }
+
+  Note: Update() contains a Space-key test (+100 points) used during
+  development to check scoring without playing a full round.
+
+TESTING
+  Played the TopDown scene in the Unity editor and confirmed
+  "Launcher score exported: <points>" in the Console. Built the game and
+  confirmed scores appear on the kiosk leaderboard.
+
+
+==================================================
+2. I SPY WATER SAFETY
+==================================================
+Repository:     github.com/llukelluke/WaterSafety
+Unity version:  2022.3.9f1
+
+WHAT WAS DONE
+  Added the leaderboard bridge script to the project and connected it to
+  the game's scoring code, so every correct answer updates the score the
+  kiosk will record. Added a temporary editor-only test tool.
+
+  Added an "Exit" button directly under every Restart button so players can
+  end the game early. Closing the game is what lets the kiosk record the
+  score.
+
+  Added a "Quit" button to the main menu that closes the game and returns
+  the player to the kiosk launcher. Before this, the only way to close the
+  game was a Quit button hidden inside the password-protected Admin menu.
+
+FILES ADDED
+  Assets/Scripts/LeaderboardBridge.cs
+  Assets/Scripts/LeaderboardTestKey.cs   (temporary test tool)
+  Assets/Scripts/ExitGameButton.cs       (Exit/Quit button behavior)
+  Assets/Editor/AddExitButtons.cs        (editor tool that placed the buttons)
+
+FILES MODIFIED
+  Assets/Scripts/QuestionPanel.cs  -  1 line added in updateScore()
+  Assets/Scenes/MainMenu.unity         -  Quit button added (1)
+  Assets/Scenes/SelectCharacter.unity  -  Exit button added (1)
+  Assets/Scenes/CameraMovement.unity   -  Exit buttons added (9)
+
+CODE ADDED - Assets/Scripts/QuestionPanel.cs, updateScore() (line ~394)
+  updateScore() runs each time the player answers a question correctly.
+
+  Before:
+    public void updateScore()
+    {
+        string strNumber = totalPoints.ToString();
+        scoreCard.text = strNumber;
+    }
+
+  After:
+    public void updateScore()
+    {
+        string strNumber = totalPoints.ToString();
+        scoreCard.text = strNumber;
+        LeaderboardBridge.ReportScore(totalPoints);    // <- ADDED
+    }
+
+CODE ADDED - Assets/Scripts/LeaderboardBridge.cs
+
+    using System;
+    using System.IO;
+    using UnityEngine;
+
+    public static class LeaderboardBridge
+    {
+        private const string GameId = "I Spy Water Saftey";
+
+        [Serializable]
+        private class LiveScore
+        {
+            public string gameId;
+            public string player;
+            public int score;
+            public string updatedAt;
+        }
+
+        private static readonly string ScoreFilePath = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "KSUGameLauncher",
+            "live_score.json");
+
+        public static void ReportScore(int newScore)
+        {
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(ScoreFilePath));
+
+                LiveScore data = new LiveScore
+                {
+                    gameId = GameId,
+                    player = "",
+                    score = newScore,
+                    updatedAt = DateTime.UtcNow.ToString("O")
+                };
+
+                File.WriteAllText(ScoreFilePath, JsonUtility.ToJson(data, true));
+
+                Debug.Log("Launcher score exported: " + newScore);
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("LeaderboardBridge could not write the score file: " + e.Message);
+            }
+        }
+    }
+
+  (Comments omitted here for length; the file in the project includes
+  setup comments.)
+
+CODE ADDED - Assets/Scripts/LeaderboardTestKey.cs  (temporary)
+  Editor-only test tool: pressing T during Play sends a test score
+  (+100 per press). It does nothing in a built game.
+
+    using UnityEngine;
+
+    public class LeaderboardTestKey : MonoBehaviour
+    {
+        private int testScore;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        private static void Create()
+        {
+            if (!Application.isEditor)
+                return;
+
+            var go = new GameObject("LeaderboardTestKey");
+            DontDestroyOnLoad(go);
+            go.AddComponent<LeaderboardTestKey>();
+            Debug.Log("Leaderboard test ready: press T in the Game view to send a test score.");
+        }
+
+        private void Update()
+        {
+            if (Input.GetKeyDown(KeyCode.T))
+            {
+                testScore += 100;
+                LeaderboardBridge.ReportScore(testScore);
+            }
+        }
+    }
+
+EXIT BUTTON - WHERE IT WAS ADDED
+  A new GameObject named "ExitButton" was added directly under each
+  Restart button (same size and style, 10 pixels below, labeled "Exit"):
+
+    SelectCharacter scene
+      Canvas/ButtonPanel/ExitButton
+    CameraMovement scene
+      Canvas/ControlsPanelDocks/ButtonPanel/ExitButton
+      Canvas/ControlsPanelBeach/ButtonPanel/ExitButton
+      Canvas/ControlsPanelLake/ButtonPanel/ExitButton
+      Canvas/ControlsPanelFarDocks/ExitButton
+      Canvas/QuestionPanel/Buttons/ExitButton
+      Canvas/ResponsePanel/ExitButton
+      Canvas/Scene Finished Docks/ExitButton
+      Canvas/Scene Finished Beach/ExitButton
+      Canvas/Scene Finished Lake/ExitButton
+
+  Each button's On Click () calls ExitGameButton.ExitGame().
+
+MAIN MENU QUIT BUTTON - WHERE IT WAS ADDED
+    MainMenu scene
+      Canvas/MainMenu/QuitButton
+
+  A copy of the Settings button (same size and style), placed directly
+  below it with the same spacing as the other menu buttons, labeled "Quit".
+  Main menu order is now: Start, Instructions, Settings, Quit.
+  Its On Click () keeps the menu's click sound and calls
+  ExitGameButton.ExitGame().
+
+CODE ADDED - Assets/Scripts/ExitGameButton.cs
+
+    using UnityEngine;
+
+    // Closes the game early. The kiosk records the player's score once the game closes.
+    public class ExitGameButton : MonoBehaviour
+    {
+        public void ExitGame()
+        {
+    #if UNITY_EDITOR
+            UnityEditor.EditorApplication.isPlaying = false;
+    #else
+            Application.Quit();
+    #endif
+        }
+    }
+
+CODE ADDED - Assets/Editor/AddExitButtons.cs
+  Unity editor tool with two menu items:
+    Tools > Add Exit Buttons Under Restart
+      Finds every button whose On Click calls Restart and adds an "Exit"
+      copy directly below it.
+    Tools > Add Quit Button To Main Menu
+      Adds a "Quit" copy of the Settings button below it on the main menu.
+  Each copy has its original actions removed (keeping the click sound),
+  is relabeled, and is connected to ExitGameButton.ExitGame(). Editor
+  scripts are not included in the built game.
+
+    // Copies a button, moves the copy down by offset, and makes it close the game
+    private static bool AddCloseButtonBelow(Button source, string newName, string label, float offset)
+    {
+        Transform parent = source.transform.parent;
+        if (parent.Find(newName) != null)
+            return false; // Already added on an earlier run
+
+        GameObject copy = Object.Instantiate(source.gameObject, parent);
+        copy.name = newName;
+        copy.transform.SetSiblingIndex(source.transform.GetSiblingIndex() + 1);
+
+        var sourceRect = (RectTransform)source.transform;
+        ((RectTransform)copy.transform).anchoredPosition = sourceRect.anchoredPosition - new Vector2(0f, offset);
+
+        // The copy must not restart the game
+        foreach (restartGame restartScript in copy.GetComponents<restartGame>())
+            Object.DestroyImmediate(restartScript);
+
+        // Remove the original button's actions, but keep its click sound
+        Button button = copy.GetComponent<Button>();
+        for (int i = button.onClick.GetPersistentEventCount() - 1; i >= 0; i--)
+            if (!(button.onClick.GetPersistentTarget(i) is AudioSource))
+                UnityEventTools.RemovePersistentListener(button.onClick, i);
+
+        ExitGameButton exitScript = copy.AddComponent<ExitGameButton>();
+        UnityEventTools.AddPersistentListener(button.onClick, exitScript.ExitGame);
+
+        foreach (TMP_Text text in copy.GetComponentsInChildren<TMP_Text>(true))
+            text.text = label;
+        foreach (Text text in copy.GetComponentsInChildren<Text>(true))
+            text.text = label;
+
+        return true;
+    }
+
+  (Excerpt: the full file also opens the scenes, finds the buttons to
+  copy, and saves the scenes.)
+
+TESTING
+  In progress: testing in the Unity editor using the Console
+  ("Launcher score exported: <points>") and the T test key.
+
+
+==================================================
+3. CARTER'S CATCH
+==================================================
+Repository:     github.com/alittlecreamwithmyjava1/CartersCatch
+Unity version:  6000.4.1f1
+
+WHAT WAS DONE
+  Integration review and testing. No code changes were needed: the game
+  already writes live_score.json in the format the kiosk reads.
+
+CODE ADDED - Assets/Scripts/LeaderboardBridge.cs
+
+    using System;
+    using System.IO;
+    using UnityEngine;
+
+    public static class LeaderboardBridge
+    {
+        private const string GameId = "carters-catch";
+
+        [Serializable]
+        private class LiveScore
+        {
+            public string gameId;
+            public string player;
+            public int score;
+            public string updatedAt;
+        }
+
+        private static readonly string ScoreFilePath = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "KSUGameLauncher",
+            "live_score.json");
+
+        public static void ReportScore(int newScore)
+        {
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(ScoreFilePath));
+
+                LiveScore data = new LiveScore
+                {
+                    gameId = GameId,
+                    player = "",
+                    score = newScore,
+                    updatedAt = DateTime.UtcNow.ToString("O")
+                };
+
+                File.WriteAllText(ScoreFilePath, JsonUtility.ToJson(data, true));
+
+                Debug.Log("Launcher score exported: " + newScore);
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("LeaderboardBridge could not write the score file: " + e.Message);
+            }
+        }
+    }
+
+  (Comments omitted here for length; the file in the project includes
+  setup comments.)
+
+  - Built the game for Windows, added it to the kiosk through Ranger Tools
+    with score reporting enabled, played a full round, and confirmed the
+    score appeared on the kiosk leaderboard.
