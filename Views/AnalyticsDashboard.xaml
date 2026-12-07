@@ -391,16 +391,22 @@
                             </Border>
                         </Grid>
 
-                        <Border
-                            Grid.Row="3"
-                            Background="White"
-                            BorderBrush="#DDD7C8"
-                            BorderThickness="1"
-                            CornerRadius="8"
-                            Padding="18"
-                            Margin="5,0,5,15">
+                        <Grid Grid.Row="3">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="3*" />
+                                <ColumnDefinition Width="2*" />
+                            </Grid.ColumnDefinitions>
 
-                            <StackPanel>
+                            <Border
+                             Grid.Column="0"
+                             Background="White"
+                             BorderBrush="#DDD7C8"
+                             BorderThickness="1"
+                             CornerRadius="8"
+                             Padding="18"
+                             Margin="5,0,5,15">
+
+                                <StackPanel>
                                 <TextBlock
                                     Text="Gameplay Activity"
                                     FontSize="22"
@@ -414,7 +420,7 @@
                                     Foreground="#303A34"
                                     Margin="0,0,0,12" />
 
-                                <Grid Height="220">
+                                <Grid Height="300">
                                     <ItemsControl
                                         x:Name="ActivityChart">
 
@@ -433,30 +439,50 @@
                                                         <RowDefinition Height="26" />
                                                     </Grid.RowDefinitions>
 
-                                                    <Grid
+                                                        <StackPanel
                                                         Grid.Row="0"
-                                                        VerticalAlignment="Stretch">
+                                                        VerticalAlignment="Bottom">
+
+                                                            <TextBlock
+                                                                Text="{Binding SessionCount}"
+                                                                FontSize="12"
+                                                                FontWeight="SemiBold"
+                                                                HorizontalAlignment="Center"
+                                                                Margin="0,0,0,5">
+                                                                <TextBlock.Style>
+                                                                    <Style TargetType="TextBlock">
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding SessionCount}" Value="0">
+                                                                                <Setter Property="Visibility" Value="Hidden" />
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </TextBlock.Style>
+                                                            </TextBlock>
+                                                            <Border
+                                                                MaxWidth="26"
+                                                                Height="{Binding BarHeight}"
+                                                                Background="#236A43"
+                                                                CornerRadius="3"
+                                                                HorizontalAlignment="Stretch"
+                                                                VerticalAlignment="Bottom"
+                                                                ToolTip="{Binding SessionCount}">
+                                                                <Border.Style>
+                                                                    <Style TargetType="Border">
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding SessionCount}" Value="0">
+                                                                                <Setter Property="Visibility" Value="Hidden" />
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </Border.Style>
+                                                            </Border>
+                                                        </StackPanel>
 
                                                         <TextBlock
-                                                            Text="{Binding SessionCount}"
-                                                            FontSize="10"
-                                                            HorizontalAlignment="Center"
-                                                            VerticalAlignment="Top" />
-
-                                                        <Border
-                                                            Width="26"
-                                                            Height="{Binding BarHeight}"
-                                                            Background="#236A43"
-                                                            CornerRadius="3"
-                                                            HorizontalAlignment="Center"
-                                                            VerticalAlignment="Bottom"
-                                                            ToolTip="{Binding SessionCount}" />
-                                                    </Grid>
-
-                                                    <TextBlock
                                                         Grid.Row="1"
                                                         Text="{Binding Label}"
-                                                        FontSize="10"
+                                                        FontSize="12"
                                                         HorizontalAlignment="Center"
                                                         VerticalAlignment="Center" />
                                                 </Grid>
@@ -466,6 +492,147 @@
                                 </Grid>
                             </StackPanel>
                         </Border>
+
+                            <!-- Visitor Demographics -->
+                            <Border
+    Grid.Column="1"
+    Background="White"
+    BorderBrush="#DDD7C8"
+    BorderThickness="1"
+    CornerRadius="8"
+    Padding="18"
+    Margin="5,0,5,15">
+
+                                <StackPanel>
+                                    <TextBlock
+            Text="Visitor Demographics"
+            FontSize="22"
+            FontWeight="Bold"
+            Foreground="{StaticResource ForestGreen}" />
+
+                                    <TextBlock
+            Text="Age group by gameplay session"
+            FontSize="14"
+            Foreground="#303A34"
+            Margin="0,0,0,8" />
+
+                                    <!-- Demographic Donut Chart -->
+                                    <Viewbox Width="200"
+         Height="200"
+         HorizontalAlignment="Center"
+         Stretch="Uniform">
+                                        <Grid Width="150"
+          Height="150"
+          HorizontalAlignment="Center">
+
+                                            <Canvas
+                x:Name="DemographicsChart"
+                Width="150"
+                Height="150">
+
+                                                <Ellipse
+                    Width="130"
+                    Height="130"
+                    Canvas.Left="10"
+                    Canvas.Top="10"
+                    Stroke="#E5E5DF"
+                    StrokeThickness="22" />
+
+                                            </Canvas>
+
+                                            <StackPanel
+                VerticalAlignment="Center"
+                HorizontalAlignment="Center">
+
+                                                <TextBlock
+                    x:Name="DemographicTotalText"
+                    Text="0"
+                    FontSize="30"
+                    FontWeight="Bold"
+                    TextAlignment="Center"
+                    Foreground="{StaticResource ForestGreen}" />
+
+                                                <TextBlock
+                    Text="Sessions"
+                    FontSize="12"
+                    TextAlignment="Center"
+                    Foreground="#303A34" />
+
+                                            </StackPanel>
+                                        </Grid>
+                                    </Viewbox>
+
+                                    <!-- Demographic Legend -->
+                                    <Grid Margin="0,12,0,0"
+                                        Width="300"
+                                        HorizontalAlignment="Center"
+                                        TextElement.FontSize="16">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="22" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="30" />
+                                            <RowDefinition Height="30" />
+                                            <RowDefinition Height="30" />
+                                        </Grid.RowDefinitions>
+
+                                        <Rectangle Grid.Row="0"
+                       Width="12" Height="12"
+                       Fill="#1E5631"
+                       RadiusX="2" RadiusY="2" />
+
+                                        <TextBlock Grid.Row="0" Grid.Column="1"
+                       Text="Adult"
+                       FontSize="16"
+                       VerticalAlignment="Center" />
+
+                                        <TextBlock Grid.Row="0" Grid.Column="2"
+                       x:Name="AdultSessionsText"
+                       Text="0 (0%)"
+                       FontSize="14"
+                       FontWeight="SemiBold"
+                       VerticalAlignment="Center" />
+
+                                        <Rectangle Grid.Row="1"
+                       Width="12" Height="12"
+                       Fill="#94B47A"
+                       RadiusX="2" RadiusY="2" />
+
+                                        <TextBlock Grid.Row="1" Grid.Column="1"
+                       Text="Not Adult"
+                       FontSize="14"
+                       VerticalAlignment="Center" />
+
+                                        <TextBlock Grid.Row="1" Grid.Column="2"
+                       x:Name="NonAdultSessionsText"
+                       Text="0 (0%)"
+                       FontSize="14"
+                       FontWeight="SemiBold"
+                       VerticalAlignment="Center" />
+
+                                        <Rectangle Grid.Row="2"
+                       Width="12" Height="12"
+                       Fill="#B8BCB4"
+                       RadiusX="2" RadiusY="2" />
+
+                                        <TextBlock Grid.Row="2" Grid.Column="1"
+                       Text="Not Provided"
+                       FontSize="14"
+                       VerticalAlignment="Center" />
+
+                                        <TextBlock Grid.Row="2" Grid.Column="2"
+                       x:Name="UnreportedSessionsText"
+                       Text="0 (0%)"
+                       FontSize="14"
+                       FontWeight="SemiBold"
+                       VerticalAlignment="Center" />
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
 
                         <Grid Grid.Row="4">
                             <Grid.ColumnDefinitions>
