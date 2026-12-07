@@ -29,7 +29,7 @@ namespace Capstone_UI.Models
 
         // Show the score if there is one. Without one: scoreboard games mean the player didn't finish, other games get a friendly message
         public string DisplayScore => Score.HasValue
-            ? Score.Value.ToString("N0")
+            ? "Score: " + Score.Value.ToString("N0")
             : GameHasScoreboard ? "Did Not Finish :(" : PickAffirmation();
 
         // Picks a message from the player's name so the same entry shows the same message every time the leaderboard refreshes
