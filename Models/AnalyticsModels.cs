@@ -9,6 +9,9 @@ namespace Capstone_UI.Models
         public string MostPopularGame { get; set; } = "";
         public double AveragePlaytimeSeconds { get; set; }
         public double CompletionRate { get; set; }
+        public int AdultSessions { get; set; }
+        public int NonAdultSessions { get; set; }
+        public int UnreportedSessions { get; set; }
 
         public string AveragePlaytimeDisplay
         {
@@ -89,6 +92,8 @@ namespace Capstone_UI.Models
         public int Timeout { get; set; }
         public int TechnicalIssues { get; set; }
         public int OtherExits { get; set; }
+        public int Crashed { get; set; }
+        public int Unknown { get; set; }
 
         public string AveragePlaytimeDisplay
         {
