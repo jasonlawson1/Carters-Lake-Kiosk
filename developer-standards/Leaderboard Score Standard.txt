@@ -1,0 +1,207 @@
+CARTER'S LAKE KIOSK - LEADERBOARD SCORE STANDARD
+================================================
+
+Follow this to get your game's scores on the kiosk leaderboard.
+Games that don't report scores still run on the kiosk; they just won't show
+a score.
+
+Summary: add one script to your Unity project, change one line in it, and
+add one line where your score changes.
+
+
+STEP 1 - CREATE THE SCRIPT IN UNITY
+-----------------------------------
+  1. Open your project in Unity.
+  2. In the Project window (bottom of the screen), click the Assets folder.
+     If you have a Scripts folder, open it. (Any folder inside Assets works.)
+  3. Right-click an empty spot in that folder and choose:
+       Unity 6:              Create > Scripting > Empty C# Script
+       Unity 2022 or older:  Create > C# Script
+  4. Name it exactly  LeaderboardBridge  and press Enter.
+     (Capital L and B, no spaces. Unity adds the .cs for you.)
+  5. Double-click the new script to open it in your code editor.
+  6. Select everything in the file (Ctrl+A) and delete it.
+  7. Copy the full code from "THE LEADERBOARDBRIDGE CODE" at the bottom of
+     this file and paste it in.
+  8. Save the file (Ctrl+S) and switch back to Unity. Unity will compile
+     for a few seconds.
+  9. Open the Console (Window > General > Console) and make sure there are
+     no red errors.
+
+  Shortcut: you can instead drag LeaderboardBridge.cs from this folder into
+  the Project window's Assets folder.
+
+
+STEP 2 - CHANGE ONE LINE
+------------------------
+Near the top of LeaderboardBridge.cs, change my-game to your game's name:
+
+    private const string GameId = "my-game";   // <- e.g. "night-sky"
+
+Use letters, numbers, and dashes only. Leave everything else in the file as
+it is.
+
+
+STEP 3 - ADD ONE LINE WHERE YOUR SCORE CHANGES
+----------------------------------------------
+Open the script where your game adds or removes points, and right after the
+score changes, add:
+
+    LeaderboardBridge.ReportScore(score);
+
+Replace "score" with whatever your score variable is called. Example:
+
+    public void AddPoints(int points)
+    {
+        score += points;
+        LeaderboardBridge.ReportScore(score);   // <- add this
+    }
+
+If your game already has a "score changed" event, you can connect it
+instead:
+
+    private void OnEnable()  { ScoreController.onScoreChanged += LeaderboardBridge.ReportScore; }
+    private void OnDisable() { ScoreController.onScoreChanged -= LeaderboardBridge.ReportScore; }
+
+
+STEP 4 - MAKE SURE THE GAME CLOSES WHEN IT'S OVER
+-------------------------------------------------
+The kiosk records the score AFTER your game closes. Your end screen or Quit
+button must call:
+
+    Application.Quit();
+
+Give players a visible Exit/Quit button on the main menu and during
+gameplay so they can return to the kiosk at any time.
+
+
+STEP 5 - BUILD
+--------------
+  Unity 6:              File > Build Profiles > Windows > Build
+  Unity 2022 or older:  File > Build Settings > Windows > Build
+
+Build into a new, empty folder. Hand off the whole build folder, not just
+the .exe (the kiosk copies everything in the folder the .exe is in).
+
+
+RULES
+-----
+  1. Only change the GameId line in LeaderboardBridge.cs. The kiosk depends
+     on the file path and field names.
+  2. Scores are whole numbers. Higher is better - the leaderboard ranks
+     highest first.
+  3. The game must fully close when the player is done. The kiosk waits for
+     it to exit before reading the score.
+  4. The .exe given to the kiosk must be the game itself, not a launcher
+     that starts another program and exits.
+  5. Don't ask for the player's name. The kiosk asks after the game closes.
+  6. Remove any debug/test controls (e.g. "press Space for +100 points")
+     before handing off the build.
+
+
+TESTING BEFORE HANDING IT OFF
+-----------------------------
+  1. Press Play in Unity, earn some points, and check the Console for:
+         Launcher score exported: <number>
+  2. Open File Explorer, paste  %LOCALAPPDATA%\KSUGameLauncher  into the
+     address bar, and open live_score.json. Confirm "score" matches what
+     you saw in-game.
+  3. Build the game, add it in the kiosk's Ranger Tools, and answer Yes to
+     "Does this game report scores?"
+  4. Launch it from the kiosk, play, quit, enter a name, and confirm the
+     score shows on the leaderboard.
+
+If a scoring game closes without writing a score, the leaderboard shows
+"Did Not Finish" for that play.
+
+
+HOW IT WORKS (FOR REFERENCE)
+----------------------------
+  1. The kiosk launches your .exe and notes the time.
+  2. Your game writes the latest score to
+     %LOCALAPPDATA%\KSUGameLauncher\live_score.json:
+
+         {
+             "gameId": "night-sky",
+             "player": "",
+             "score": 1250,
+             "updatedAt": "2026-12-06T15:04:05.0000000Z"
+         }
+
+  3. When your game exits, the kiosk reads the file. It only uses the file
+     if it was saved after the launch, so a score from an earlier play is
+     never reused.
+  4. The kiosk asks the player's name and saves the score to the
+     leaderboard.
+
+Games that already write this file their own way are fine, as long as it's
+at the same path and has a whole-number "score" field.
+
+
+THE LEADERBOARDBRIDGE CODE
+==========================
+Copy everything between the lines below into LeaderboardBridge.cs.
+
+------------------------------- START COPY -------------------------------
+using System;
+using System.IO;
+using UnityEngine;
+
+// Carter's Lake Kiosk leaderboard bridge.
+//
+// SETUP (2 steps):
+//   1. Save this file as LeaderboardBridge.cs anywhere in your Assets folder.
+//   2. Change GameId below to your game's name.
+//
+// Then, wherever your game changes the player's score, add this one line:
+//   LeaderboardBridge.ReportScore(yourScore);
+//
+// No GameObject or Inspector setup is needed.
+public static class LeaderboardBridge
+{
+    // ===== CHANGE THIS LINE to your game's name (letters, numbers, dashes) =====
+    private const string GameId = "my-game";
+
+    // ===== Do not change anything below this line =====
+
+    [Serializable]
+    private class LiveScore
+    {
+        public string gameId;
+        public string player;
+        public int score;
+        public string updatedAt;
+    }
+
+    // The kiosk reads the score from %LOCALAPPDATA%\KSUGameLauncher\live_score.json after the game closes
+    private static readonly string ScoreFilePath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "KSUGameLauncher",
+        "live_score.json");
+
+    // Call this every time the score changes. The last score written before the game closes is the one saved.
+    public static void ReportScore(int newScore)
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(ScoreFilePath));
+
+            LiveScore data = new LiveScore
+            {
+                gameId = GameId,
+                player = "", // The kiosk asks for the player's name after the game closes
+                score = newScore,
+                updatedAt = DateTime.UtcNow.ToString("O")
+            };
+
+            File.WriteAllText(ScoreFilePath, JsonUtility.ToJson(data, true));
+
+            Debug.Log("Launcher score exported: " + newScore);
+        }
+        catch (Exception e) // Never let the leaderboard crash the game
+        {
+            Debug.LogWarning("LeaderboardBridge could not write the score file: " + e.Message);
+        }
+    }
+}
+-------------------------------- END COPY --------------------------------

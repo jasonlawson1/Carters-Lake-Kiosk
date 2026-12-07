@@ -1,0 +1,100 @@
+CARTER'S LAKE KIOSK - GAME IMPORT CSV
+HOW TO SET UP YOUR GAME'S CSV FILE
+=====================================
+
+Every game added to the kiosk needs one CSV file that describes it.
+Start from "Game Template.csv" in this folder: make a copy, rename it to
+your game's title (e.g. "Night Sky.csv"), and replace the placeholder row.
+A completed example is in section 5.
+
+
+1. WHAT TO HAND OFF
+-------------------
+Put these in ONE folder named after your game:
+
+    Night Sky\
+        Night Sky.csv            <- this file, filled out
+        Night Sky Menu.png       <- 1 to 4 screenshots
+        Night Sky Gameplay.png
+        Build\                   <- your full Windows build folder
+            Night Sky.exe
+            Night Sky_Data\
+            UnityPlayer.dll
+            ...
+
+
+2. FILE LAYOUT
+--------------
+The file must have exactly 2 lines:
+
+  Line 1 - the header row. Copy it exactly; do not rename, reorder, or
+           remove columns:
+
+      Title,Category,Description,Executable,ReportsScores,Image1,Image2,Image3,Image4
+
+  Line 2 - your game's information, one value per column, in the same order.
+
+
+3. COLUMNS
+----------
+Column         Required  What to enter
+-------------  --------  ----------------------------------------------------
+Title          Yes       The name shown on the kiosk. Must not match a game
+                         already on the kiosk.
+                         Example: Carters Catch
+
+Category       Yes       A short group name players can filter by.
+                         Examples: Fish, Water Safety, Boating, Nature
+
+Description    Yes       1-2 sentences shown on the game's detail panel.
+                         If it contains a comma, wrap it in double quotes
+                         (see section 4).
+
+Executable     Yes       The file name of your game's .exe, exactly as it
+                         appears in your build folder, including ".exe".
+                         Just the file name, not a full path.
+                         Example: Carters Catch.exe
+
+ReportsScores  Yes       Yes  = the game writes scores to the kiosk
+                                leaderboard (see "Leaderboard Score
+                                Standard.txt" and LeaderboardBridge.cs).
+                         No   = the game has no score.
+
+Image1         Yes       The main thumbnail shown in the game list.
+                         Use your title/menu screen.
+
+Image2-Image4  No        Extra screenshots shown in the game's gallery.
+                         Leave blank if you have fewer than 4 images.
+
+
+4. FORMATTING RULES
+-------------------
+  - Separate columns with commas. No spaces are needed around commas.
+  - If a value contains a comma, wrap the whole value in double quotes:
+        "Cast into the lake, discover local fish, and learn something new."
+  - If a value contains a double quote, type it twice inside the quotes:
+        "The ""best"" fishing game"
+  - Leave an unused column empty but keep its comma. With only 3 images,
+    the line ends with a comma:   ...,Menu.png,Gameplay.png,Select.png,
+  - Image and .exe file names must match the real files exactly, including
+    spaces and the extension (.png, .jpg).
+  - Images: .png or .jpg, landscape (16:9 looks best, e.g. 1920x1080).
+  - Save as plain CSV (UTF-8). In Excel: File > Save As > "CSV UTF-8".
+    In Google Sheets: File > Download > Comma-separated values (.csv).
+
+
+5. COMPLETED EXAMPLE
+--------------------
+Title,Category,Description,Executable,ReportsScores,Image1,Image2,Image3,Image4
+Carters Catch,Fish,"Cast into the lake, discover local fish, and learn something new with every catch.",Carters Catch.exe,Yes,Carters Catch Menu.png,Carters Catch Gameplay.png,Carters Catch Rod Select.png,
+
+
+6. CHECKLIST BEFORE HANDING OFF
+-------------------------------
+  [ ] Header row copied exactly
+  [ ] Title, Category, Description, Executable, ReportsScores, Image1 filled in
+  [ ] Description wrapped in quotes if it has a comma
+  [ ] Executable name matches the .exe in your build folder
+  [ ] Every image listed is in the folder, with the exact same name
+  [ ] ReportsScores is "Yes" only if your game writes live_score.json
+  [ ] Saved as .csv (not .xlsx)

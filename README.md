@@ -77,12 +77,27 @@ Carters-Lake-Kiosk/
 ├── Services/                    # Database, session, and keyboard helpers
 ├── Images/                      # UI artwork and game screenshots
 ├── docs/                        # Project and development documentation
+├── developer-standards/         # Standards and templates for adding new games
+├── game-changes/                # Changes made to existing games, with builds
 ├── .github/                     # Pull request template
 ├── .gitignore
 └── README.md
 ```
 
 The UI may create `installedGames.json` at runtime. Compiled Unity game folders are not included in the supplied source ZIP; paths in the prototype must be verified against the local game installation before launching.
+
+## For Future Game Developers
+
+If you are making a new game for the kiosk, start in [`developer-standards/`](developer-standards/). It contains everything needed to connect a game to the kiosk:
+
+| File | Use it to |
+| --- | --- |
+| [`Leaderboard Score Standard.txt`](developer-standards/Leaderboard%20Score%20Standard.txt) | Step-by-step instructions for sending your game's score to the kiosk leaderboard, with the code to copy at the bottom |
+| [`LeaderboardBridge.cs`](developer-standards/LeaderboardBridge.cs) | The script to drop into your Unity project's `Assets` folder (change one line: `GameId`) |
+| [`Game Template.csv`](developer-standards/Game%20Template.csv) | The template for describing your game (title, category, description, executable, screenshots) |
+| [`How to Fill Out the Game CSV.txt`](developer-standards/How%20to%20Fill%20Out%20the%20Game%20CSV.txt) | Instructions and rules for filling out the CSV, with a completed example |
+
+Hand off your Windows build folder, your filled-out CSV, and 1–4 screenshots together. Examples of these standards applied to existing games are in [`game-changes/`](game-changes/).
 
 ## Getting Started (Development PC)
 

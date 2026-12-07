@@ -103,6 +103,8 @@
     <None Remove="CapstoneUI.Tests\**" />
     <Compile Remove="game-changes\**" />
     <None Remove="game-changes\**" />
+    <Compile Remove="developer-standards\**" />
+    <None Remove="developer-standards\**" />
   </ItemGroup>
 
 </Project>
