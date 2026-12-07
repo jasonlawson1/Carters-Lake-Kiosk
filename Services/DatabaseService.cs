@@ -15,9 +15,11 @@ public static class PlayOutcome
 {
     public const string Completed = "completed";
     public const string EarlyExit = "early_exit";
-    public const string Timeout   = "timeout";
+    public const string Timeout = "timeout";
+    public const string Crash = "crash";
+    public const string Unknown = "unknown";
 }
- 
+
 public static class GameErrorType
 {
     public const string NotFound     = "NOT_FOUND";
@@ -83,7 +85,7 @@ public class DatabaseService
                 id           INTEGER PRIMARY KEY AUTOINCREMENT,
                 session_id   INTEGER NOT NULL REFERENCES sessions(id),
                 game_id      INTEGER NOT NULL REFERENCES games(id),
-                outcome      TEXT    NOT NULL CHECK (outcome IN ('completed', 'early_exit', 'timeout')),
+                outcome TEXT NOT NULL CHECK (outcome IN ('completed', 'early_exit', 'timeout', 'crash', 'unknown')),
                 score        INTEGER,                                  -- NULL if the game has no scoreboard
                 started_at   TEXT    NOT NULL,                         -- UTC
                 ended_at     TEXT    NOT NULL,                         -- UTC
@@ -118,6 +120,7 @@ public class DatabaseService
                               """;
             cmd.ExecuteNonQuery();
         }
+        EnsureExpandedPlayOutcomes(conn);
     }
 
 
@@ -149,6 +152,92 @@ public class DatabaseService
                             CHECK (leaderboard_hidden IN (0, 1));
                             """;
         alter.ExecuteNonQuery();
+    }
+    private static void EnsureExpandedPlayOutcomes(SqliteConnection conn)
+    {
+        using var check = conn.CreateCommand();
+        check.CommandText = "PRAGMA user_version;";
+
+        if (Convert.ToInt32(check.ExecuteScalar()) >= 2)
+            return;
+
+        using var transaction = conn.BeginTransaction();
+        using var cmd = conn.CreateCommand();
+
+        cmd.Transaction = transaction;
+
+        cmd.CommandText = """
+        CREATE TABLE game_data_new (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            session_id INTEGER NOT NULL REFERENCES sessions(id),
+            game_id INTEGER NOT NULL REFERENCES games(id),
+            outcome TEXT NOT NULL CHECK (
+                outcome IN (
+                    'completed',
+                    'early_exit',
+                    'timeout',
+                    'crash',
+                    'unknown'
+                )
+            ),
+            score INTEGER,
+            started_at TEXT NOT NULL,
+            ended_at TEXT NOT NULL,
+            time_played INTEGER NOT NULL,
+            leaderboard_hidden INTEGER NOT NULL DEFAULT 0
+                CHECK (leaderboard_hidden IN (0, 1))
+        );
+
+        INSERT INTO game_data_new (
+            id,
+            session_id,
+            game_id,
+            outcome,
+            score,
+            started_at,
+            ended_at,
+            time_played,
+            leaderboard_hidden
+        )
+        SELECT
+            id,
+            session_id,
+            game_id,
+            outcome,
+            score,
+            started_at,
+            ended_at,
+            time_played,
+            leaderboard_hidden
+        FROM game_data;
+
+        UPDATE sqlite_sequence
+        SET seq = MAX(seq, COALESCE(
+            (SELECT seq FROM sqlite_sequence
+             WHERE name = 'game_data'), 0))
+        WHERE name = 'game_data_new';
+
+        INSERT INTO sqlite_sequence (name, seq)
+        SELECT 'game_data_new', seq
+        FROM sqlite_sequence
+        WHERE name = 'game_data'
+          AND NOT EXISTS (
+              SELECT 1 FROM sqlite_sequence
+              WHERE name = 'game_data_new'
+          );
+
+        DROP TABLE game_data;
+
+        ALTER TABLE game_data_new RENAME TO game_data;
+
+        CREATE INDEX ix_game_data_game_time
+            ON game_data (game_id, started_at);
+
+        PRAGMA user_version = 2;
+        """;
+
+        cmd.ExecuteNonQuery();
+        transaction.Commit();
     }
 
     //saves one play. time_played is worked out from the start and end times.
@@ -620,11 +709,15 @@ public class DatabaseService
         using var summaryCmd = conn.CreateCommand();
         summaryCmd.CommandText = """
             SELECT COUNT(*),
-                   COALESCE(AVG(time_played), 0),
-                   COALESCE(SUM(CASE WHEN outcome = 'completed' THEN 1 ELSE 0 END), 0)
-            FROM game_data
-            WHERE started_at >= $startUtc
-              AND started_at < $endUtc;
+                COALESCE(AVG(d.time_played), 0),
+                COALESCE(SUM(CASE WHEN d.outcome = 'completed' THEN 1 ELSE 0 END), 0),
+                COUNT(CASE WHEN s.is_adult = 1 THEN 1 END),
+                COUNT(CASE WHEN s.is_adult = 0 THEN 1 END),
+                COUNT(CASE WHEN s.is_adult IS NULL THEN 1 END)
+            FROM game_data d
+            LEFT JOIN sessions s ON s.id = d.session_id
+            WHERE d.started_at >= $startUtc
+                AND d.started_at < $endUtc;
             """;
         summaryCmd.Parameters.AddWithValue("$startUtc", startUtc);
         summaryCmd.Parameters.AddWithValue("$endUtc", endUtc);
@@ -632,6 +725,9 @@ public class DatabaseService
         int totalSessions;
         double averagePlaytime;
         int completedSessions;
+        int adultSessions;
+        int nonAdultSessions;
+        int unreportedSessions;
 
         using (var reader = summaryCmd.ExecuteReader())
         {
@@ -639,6 +735,9 @@ public class DatabaseService
             totalSessions = reader.GetInt32(0);
             averagePlaytime = reader.GetDouble(1);
             completedSessions = reader.GetInt32(2);
+            adultSessions = reader.GetInt32(3);
+            nonAdultSessions = reader.GetInt32(4);
+            unreportedSessions = reader.GetInt32(5);
         }
 
         using var popularCmd = conn.CreateCommand();
@@ -663,8 +762,11 @@ public class DatabaseService
             MostPopularGame = mostPopularGame,
             AveragePlaytimeSeconds = averagePlaytime,
             CompletionRate = totalSessions == 0
-                ? 0
-                : completedSessions / (double)totalSessions
+        ? 0
+        : completedSessions / (double)totalSessions,
+            AdultSessions = adultSessions,
+            NonAdultSessions = nonAdultSessions,
+            UnreportedSessions = unreportedSessions
         };
     }
 
@@ -927,6 +1029,8 @@ public class DatabaseService
                    COALESCE(SUM(CASE WHEN outcome = 'completed' THEN 1 ELSE 0 END), 0),
                    COALESCE(SUM(CASE WHEN outcome = 'early_exit' THEN 1 ELSE 0 END), 0),
                    COALESCE(SUM(CASE WHEN outcome = 'timeout' THEN 1 ELSE 0 END), 0),
+                   COALESCE(SUM(CASE WHEN outcome = 'crash' THEN 1 ELSE 0 END), 0),
+                   COALESCE(SUM(CASE WHEN outcome = 'unknown' THEN 1 ELSE 0 END), 0),
                    MAX(score)
             FROM game_data d
             JOIN games g ON g.id = d.game_id
@@ -943,6 +1047,8 @@ public class DatabaseService
         int completed;
         int abandoned;
         int timeout;
+        int crashed;
+        int unknown;
         int? bestScore;
 
         using (var reader = cmd.ExecuteReader())
@@ -953,7 +1059,9 @@ public class DatabaseService
             completed = reader.GetInt32(2);
             abandoned = reader.GetInt32(3);
             timeout = reader.GetInt32(4);
-            bestScore = reader.IsDBNull(5) ? null : reader.GetInt32(5);
+            crashed = reader.GetInt32(5);
+            unknown = reader.GetInt32(6);
+            bestScore = reader.IsDBNull(7) ? null : reader.GetInt32(7);
         }
 
         using var errorCmd = conn.CreateCommand();
@@ -984,7 +1092,9 @@ public class DatabaseService
             Abandoned = abandoned,
             Timeout = timeout,
             TechnicalIssues = technicalIssues,
-            OtherExits = 0
+            Crashed = crashed,
+            Unknown = unknown,
+            OtherExits = crashed + unknown
         };
     }
 
@@ -995,8 +1105,8 @@ public class DatabaseService
         foreach (ActivityPoint point in points)
         {
             point.BarHeight = point.SessionCount == 0
-                ? 4
-                : Math.Max(8, point.SessionCount / (double)maxSessions * 165);
+                ? 0
+            : Math.Max(8, point.SessionCount / (double)maxSessions * 245);
         }
     }
 

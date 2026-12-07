@@ -226,8 +226,6 @@ namespace Capstone_UI
             {
                 if (string.IsNullOrWhiteSpace(selectedGame.ExecutablePath))
                 {
-                    TryLogGameError(selectedGame.Id, GameErrorType.NotFound,
-                        "No executable path is configured for this game.");
                     MessageBox.Show("No game path specified.", "Missing Path", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
@@ -245,8 +243,10 @@ namespace Capstone_UI
 
                 if (!File.Exists(fullExecutablePath))
                 {
-                    TryLogGameError(selectedGame.Id, GameErrorType.NotFound,
-                        $"Executable not found: {fullExecutablePath}");
+                    App.Db.LogGameError(
+                    selectedGame.Id,
+                    GameErrorType.NotFound,
+                    "Game executable could not be found.");
                     MessageBox.Show($"Game executable not found at:\n{fullExecutablePath}\n\nMake sure the USB drive or game folder is accessible.", "Game Not Found", MessageBoxButton.OK, MessageBoxImage.Error);
                     return;
                 }
@@ -266,23 +266,30 @@ namespace Capstone_UI
                     };
 
                     var launchedAt = DateTimeOffset.UtcNow;
-                    Process? startedProcess;
+                    Process? launchedProcess;
+
                     try
                     {
-                        startedProcess = Process.Start(startInfo);
+                        launchedProcess = Process.Start(startInfo);
                     }
-                    catch (Exception launchException)
+                    catch (Exception ex)
                     {
-                        TryLogGameError(selectedGame.Id, GameErrorType.LaunchFailed,
-                            launchException.Message);
+                        App.Db.LogGameError(
+                            selectedGame.Id,
+                            GameErrorType.LaunchFailed,
+                            ex.Message);
+
                         throw;
                     }
 
-                    using var process = startedProcess;
+                    using var process = launchedProcess;
                     if (process == null)
                     {
-                        TryLogGameError(selectedGame.Id, GameErrorType.LaunchFailed,
-                            "Process.Start returned null.");
+                        App.Db.LogGameError(
+                            selectedGame.Id,
+                            GameErrorType.LaunchFailed,
+                            "Game process failed to start.");
+
                         MessageBox.Show("The game didn't start.");
                         return;
                     }
@@ -292,10 +299,15 @@ namespace Capstone_UI
                     stopwatch.Stop();
                     var endedAt = DateTime.UtcNow;   // captured before the survey, so survey time isn't counted as play time
 
-                    if (process.ExitCode != 0)
+
+                    int exitCode = process.ExitCode;
+
+                    if (exitCode != 0)
                     {
-                        TryLogGameError(selectedGame.Id, GameErrorType.Crash,
-                            $"Game exited with code {process.ExitCode}.");
+                        App.Db.LogGameError(
+                            selectedGame.Id,
+                            GameErrorType.Crash,
+                            $"Game exited with code {exitCode}.");
                     }
 
                     LoadingOverlay.Visibility = Visibility.Collapsed;
@@ -306,9 +318,34 @@ namespace Capstone_UI
                     var prompt = new PlayerInfoWindow { Owner = owner };
                     bool submitted = prompt.ShowDialog() == true;
 
-                    int sessionId = App.Db.CreateSession(launchedAt.UtcDateTime, submitted ? prompt.IsAdult : (bool?)null);
-                    int? score = LiveScoreReader.TryReadScore(launchedAt);
-                    App.Db.InsertGameData(sessionId, selectedGame.Id, PlayOutcome.Completed, score, launchedAt.UtcDateTime, endedAt);   // swap in your teammate's outcome detection
+                    GameResult result = GameResultReader.Read(launchedAt);
+                    int sessionId = App.Db.CreateSession(
+                    launchedAt.UtcDateTime,
+                    submitted ? prompt.IsAdult : (bool?)null);
+                    int? score = result.Score;
+
+                    string outcome;
+
+                    if (exitCode != 0)
+                    {
+                        outcome = PlayOutcome.Crash;
+                    }
+                    else if (result.IsConfirmed)
+                    {
+                        outcome = result.Outcome!;
+                    }
+                    else
+                    {
+                        outcome = PlayOutcome.Unknown;
+                    }
+
+                    App.Db.InsertGameData(
+                        sessionId,
+                        selectedGame.Id,
+                        outcome,
+                        score,
+                        launchedAt.UtcDateTime,
+                        endedAt); //our teammate's outcome detection
                     if (submitted)
                         App.Db.InsertVisitor(sessionId, prompt.Username);
 
@@ -327,18 +364,6 @@ namespace Capstone_UI
             else
             {
                 MessageBox.Show("Please select a game to launch first.", "No Selection", MessageBoxButton.OK, MessageBoxImage.Information);
-            }
-        }
-
-        private static void TryLogGameError(int gameId, string errorType, string? details)
-        {
-            try
-            {
-                App.Db.LogGameError(gameId, errorType, details);
-            }
-            catch (Exception ex)
-            {
-                Debug.WriteLine($"Could not record game error: {ex.Message}");
             }
         }
 
