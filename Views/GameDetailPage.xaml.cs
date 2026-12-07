@@ -41,8 +41,9 @@ namespace Capstone_UI
                 $"Completed: {details.Completed}\n" +
                 $"Abandoned: {details.Abandoned}\n" +
                 $"Timeout: {details.Timeout}\n" +
-                $"Technical Issues: {details.TechnicalIssues}\n" +
-                $"Other Exits: {details.OtherExits}";
+                $"Abnormal Termination: {details.Crashed}\n" +
+                $"Unknown Outcome: {details.Unknown}\n\n" +
+                $"Game Health Incidents: {details.TechnicalIssues}";
         }
     }
 }
