@@ -24,6 +24,8 @@ namespace Capstone_UI
             "Water Safety"
         };
 
+        private readonly Dictionary<int, (string Title, string Category, string Description)> _manageGameSnapshot = new();
+
         public RangerTools()
         {
             InitializeComponent(); // Initialize the components of the RangerTools page. Keep on top
@@ -68,7 +70,8 @@ namespace Capstone_UI
                     }
                     if (clickedElement is Button ||
                         clickedElement is CheckBox ||
-                        clickedElement is ComboBox)
+                        clickedElement is ComboBox ||
+                        clickedElement is ComboBoxItem)
                     {
                         return;
                     }
@@ -713,19 +716,39 @@ namespace Capstone_UI
             {
                 foreach (var game in GameSelection.GamesList)
                 {
-                    if (!GameCategories.Any(category =>
-                            category.Equals(game.Category?.Trim(), StringComparison.OrdinalIgnoreCase)))
+                    string? normalizedCategory = GameCategories.FirstOrDefault(category =>
+                        category.Equals(game.Category?.Trim(), StringComparison.OrdinalIgnoreCase));
+
+                    if (normalizedCategory != null)
                     {
-                        game.Category = "General Safety";
-                        App.Db.EnsureGame(game.Id, game.Title, game.Category);
+                        game.Category = normalizedCategory;
                     }
 
                     game.InvalidateImageCache();
+                }
+
+                _manageGameSnapshot.Clear();
+                foreach (var game in GameSelection.GamesList)
+                {
+                    _manageGameSnapshot[game.Id] = (
+                        game.Title ?? string.Empty,
+                        game.Category ?? string.Empty,
+                        game.Description ?? string.Empty);
                 }
             }
 
             GamesDataGrid.ItemsSource = null;
             GamesDataGrid.ItemsSource = GameSelection.GamesList;
+        }
+
+        private void GameCategory_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (sender is ComboBox comboBox &&
+                comboBox.DataContext is Game game &&
+                comboBox.SelectedItem is string selectedCategory)
+            {
+                game.Category = selectedCategory;
+            }
         }
 
         private void EditDescriptionButton_Click(object sender, RoutedEventArgs e)
@@ -744,11 +767,6 @@ namespace Capstone_UI
                     if (updatedDescription != null)
                     {
                         targetGame.Description = updatedDescription.Trim();
-                        if (GamesDataGrid.ItemsSource is List<Game> currentList)
-                        {
-                            GameSelection.GamesList = currentList;
-                        }
-                        GameSelection.SaveGamesList();
                         GamesDataGrid.Items.Refresh();
                     }
                 }
@@ -760,18 +778,6 @@ namespace Capstone_UI
             finally
             {
                 KeyboardHelper.CloseTouchKeyboard();
-            }
-        }
-
-        private void InlineField_LostFocus(object sender, RoutedEventArgs e)
-        {
-            try
-            {
-                PersistManagedGames();
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"Auto-save error: {ex.Message}");
             }
         }
 
@@ -799,7 +805,31 @@ namespace Capstone_UI
 
         private void CloseManagePanel_Click(object sender, RoutedEventArgs e)
         {
-            PersistManagedGames();
+            try
+            {
+                foreach (var game in GameSelection.GamesList)
+                {
+                    if (_manageGameSnapshot.TryGetValue(game.Id, out var original))
+                    {
+                        game.Title = original.Title;
+                        game.Category = original.Category;
+                        game.Description = original.Description;
+                    }
+                }
+
+                GamesDataGrid.Items.Refresh();
+                _manageGameSnapshot.Clear();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    $"Could not discard unsaved changes: {ex.Message}",
+                    "Close Error",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+                return;
+            }
+
             PanelManageGames.Visibility = Visibility.Collapsed;
             PanelMenuButtons.Visibility = Visibility.Visible;
         }
@@ -811,6 +841,8 @@ namespace Capstone_UI
                 if (GamesDataGrid.ItemsSource is List<Game>)
                 {
                     PersistManagedGames();
+                    GameSelection.RefreshActiveGamesList();
+                    _manageGameSnapshot.Clear();
 
                     MessageBox.Show("All game configurations and visibility settings were saved successfully.", "Saved", MessageBoxButton.OK, MessageBoxImage.Information);
                 }
@@ -844,10 +876,12 @@ namespace Capstone_UI
 
                 game.Title = game.Title.Trim();
 
-                if (!GameCategories.Any(category =>
-                        category.Equals(game.Category?.Trim(), StringComparison.OrdinalIgnoreCase)))
+                string? normalizedCategory = GameCategories.FirstOrDefault(category =>
+                    category.Equals(game.Category?.Trim(), StringComparison.OrdinalIgnoreCase));
+
+                if (normalizedCategory != null)
                 {
-                    game.Category = "General Safety";
+                    game.Category = normalizedCategory;
                 }
 
                 App.Db.EnsureGame(game.Id, game.Title, game.Category);

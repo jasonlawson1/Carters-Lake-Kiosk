@@ -1,4 +1,4 @@
-﻿<Page x:Class="Capstone_UI.RangerTools"
+<Page x:Class="Capstone_UI.RangerTools"
       xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
       xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
@@ -308,7 +308,6 @@
                                     <DataTemplate>
                                         <TextBox Text="{Binding Title, UpdateSourceTrigger=PropertyChanged}" 
                                                  GotFocus="TextBox_GotFocus"
-                                                 LostFocus="InlineField_LostFocus"
                                                  TextWrapping="Wrap" AcceptsReturn="True"
                                                  VerticalContentAlignment="Top"
                                                  BorderThickness="0" Background="Transparent" FontWeight="Bold" Margin="4"/>
@@ -322,7 +321,7 @@
                                     <DataTemplate>
                                         <ComboBox ItemsSource="{x:Static local:RangerTools.GameCategories}"
                                                   SelectedItem="{Binding Category, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                  LostFocus="InlineField_LostFocus"
+                                                  SelectionChanged="GameCategory_SelectionChanged"
                                                   FontSize="16"
                                                   MinHeight="50"
                                                   Padding="8,4"
@@ -346,7 +345,6 @@
                                     <DataTemplate>
                                         <TextBox Text="{Binding Description, UpdateSourceTrigger=PropertyChanged}" 
                                                  GotFocus="TextBox_GotFocus"
-                                                 LostFocus="InlineField_LostFocus"
                                                  TextWrapping="Wrap" AcceptsReturn="True"
                                                  VerticalContentAlignment="Top"
                                                  BorderThickness="0" Background="Transparent" Margin="4"/>
@@ -375,8 +373,8 @@
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
 
-                            <!-- Last Recorded Issue Date -->
-                            <DataGridTemplateColumn Header="Last Issue" Width="110" IsReadOnly="True">
+                            <!-- Last Recorded Report Date -->
+                            <DataGridTemplateColumn Header="Last Report" Width="95" IsReadOnly="True">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <TextBlock Text="{Binding LastReportDate, TargetNullValue='--', FallbackValue='--'}" 

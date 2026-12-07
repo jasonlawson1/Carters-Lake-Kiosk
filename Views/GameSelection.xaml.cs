@@ -243,10 +243,10 @@ namespace Capstone_UI
 
                 if (!File.Exists(fullExecutablePath))
                 {
-                    App.Db.LogGameError(
-                    selectedGame.Id,
-                    GameErrorType.NotFound,
-                    "Game executable could not be found.");
+                    TryLogGameError(
+                        selectedGame.Id,
+                        GameErrorType.NotFound,
+                        "Game executable could not be found.");
                     MessageBox.Show($"Game executable not found at:\n{fullExecutablePath}\n\nMake sure the USB drive or game folder is accessible.", "Game Not Found", MessageBoxButton.OK, MessageBoxImage.Error);
                     return;
                 }
@@ -274,7 +274,7 @@ namespace Capstone_UI
                     }
                     catch (Exception ex)
                     {
-                        App.Db.LogGameError(
+                        TryLogGameError(
                             selectedGame.Id,
                             GameErrorType.LaunchFailed,
                             ex.Message);
@@ -285,7 +285,7 @@ namespace Capstone_UI
                     using var process = launchedProcess;
                     if (process == null)
                     {
-                        App.Db.LogGameError(
+                        TryLogGameError(
                             selectedGame.Id,
                             GameErrorType.LaunchFailed,
                             "Game process failed to start.");
@@ -304,7 +304,7 @@ namespace Capstone_UI
 
                     if (exitCode != 0)
                     {
-                        App.Db.LogGameError(
+                        TryLogGameError(
                             selectedGame.Id,
                             GameErrorType.Crash,
                             $"Game exited with code {exitCode}.");
@@ -364,6 +364,18 @@ namespace Capstone_UI
             else
             {
                 MessageBox.Show("Please select a game to launch first.", "No Selection", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+        }
+
+        private static void TryLogGameError(int gameId, string errorType, string? details)
+        {
+            try
+            {
+                App.Db.LogGameError(gameId, errorType, details);
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"Could not record game error: {ex.Message}");
             }
         }
 
