@@ -500,7 +500,7 @@ public sealed class DatabaseServiceTests : IDisposable
         _db.EnsureGame(1, "Test Game");
         SavePlay(1, "Alice", score: 1500);
 
-        Assert.AreEqual(1500.ToString("N0"), _db.GetLeaderboard(1)[0].DisplayScore);
+        Assert.AreEqual("Score: " + 1500.ToString("N0"), _db.GetLeaderboard(1)[0].DisplayScore);
     }
 
     [TestMethod]
