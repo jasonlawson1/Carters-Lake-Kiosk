@@ -71,7 +71,7 @@ namespace Capstone_UI
 
                 if (errors.TryGetValue(game.Id, out var summary))
                 {
-                    game.GameStatus = summary.RecentErrors > 0 ? "Warning" : "Healthy";
+                    game.GameStatus = summary.RecentErrors >= 3 ? "Warning" : "Healthy";
                     game.LastReportDate = summary.LastErrorUtc.ToLocalTime().ToString("MMM d, yyyy h:mm tt");
                 }
                 else
